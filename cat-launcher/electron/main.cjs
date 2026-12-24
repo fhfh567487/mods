@@ -113,6 +113,23 @@ ipcMain.handle('builds:import-prism', async () => {
   return { cancelled: false, builds: existing, imported };
 });
 
+ipcMain.handle('worlds:list',async(_e,p)=>{
+ let root;
+ if(p?.buildId){const result=await getBuildRoot(p.buildId);root=result.root;}
+ else{root=path.join(dataDir(),'versions',String(p?.version||'1.21.11'));}
+ const savesDir=path.join(root,'saves');
+ let entries=[];try{entries=await fs.readdir(savesDir,{withFileTypes:true});}catch{return [];}
+ const worlds=[];
+ for(const entry of entries.filter(x=>x.isDirectory())){
+   const folder=entry.name;
+   if(path.basename(folder)!==folder||folder==='.'||folder==='..')continue;
+   const levelPath=path.join(savesDir,folder,'level.dat');
+   const stat=await fs.stat(levelPath).catch(()=>null);
+   if(!stat?.isFile())continue;
+   worlds.push({folder,name:folder,version:String(p?.buildId?'':p?.version||'1.21.11'),modifiedAt:stat.mtimeMs});
+ }
+ return worlds.sort((a,b)=>(b.modifiedAt||0)-(a.modifiedAt||0));
+});
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
 ipcMain.handle('system:metrics',()=>{
@@ -217,7 +234,22 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
      profileVersion=candidates[0];
    }
  }
- const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'}};
+ const server=p.server?{host:String(p.server.host||'').trim(),port:String(p.server.port||25565)}:undefined;
+ if(server){
+   if(!server.host||server.host.length>253||!/^[a-zA-Z0-9._:-]+$/.test(server.host))throw new Error('Некорректный адрес сервера.');
+   const port=Number(server.port);if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Некорректный порт сервера.');
+   server.port=String(port);
+ }
+ let customLaunchArgs;
+ if(p.worldName){
+   const worldFolder=String(p.worldName);
+   if(path.basename(worldFolder)!==worldFolder||worldFolder==='.'||worldFolder==='..')throw new Error('Некорректное имя сохранения.');
+   const levelPath=path.join(root,'saves',worldFolder,'level.dat');
+   const stat=await fs.stat(levelPath).catch(()=>null);
+   if(!stat?.isFile())throw new Error('Сохранение не найдено в папке выбранного профиля.');
+   customLaunchArgs=['--quickPlaySingleplayer',worldFolder];
+ }
+ const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'},...(server?{server}:{}),...(customLaunchArgs?{customLaunchArgs}:{})};
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
  launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
 });
