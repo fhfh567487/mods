@@ -117,7 +117,7 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
  launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
 });
-createIntegrations({ ipcMain, safeStorage, shell, launcher, getBuildRoot, dataDir });
+createIntegrations({ ipcMain, safeStorage, shell, launcher, getBuildRoot, dataDir, sendLog: line => { if (win && !win.isDestroyed()) win.webContents.send('minecraft:log', line); }, sendProgress: value => { if (win && !win.isDestroyed()) win.webContents.send('minecraft:progress', value); } });
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.on('checking-for-update',()=>publishUpdate('checking','Проверяем наличие обновлений…'));
