@@ -9,7 +9,7 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
  launcher.on('debug',value=>{
    const line=String(value);
    sendLog?.(line);
-   const failure=line.match(/\\[MCLC\\]: Failed to start due to (.*), closing\\.\\.\\./i);
+   const failure=line.match(/\[MCLC\]: Failed to start due to (.*), closing\.\.\./i);
    if(failure)sendProgress?.({kind:'startup-failed',message:failure[1]});
  });
  launcher.on('data',value=>sendLog?.(String(value)));
