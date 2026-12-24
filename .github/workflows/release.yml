@@ -1,5 +1,8 @@
 name: Build and publish CAT Launcher
-# CAT Launcher 0.2.5 final launch progress and startup fix
+# CAT Launcher 0.2.6 serialized release publishing
+concurrency:
+  group: cat-launcher-release-${{ github.ref }}
+  cancel-in-progress: false
 on:
   push:
     branches:
