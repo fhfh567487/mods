@@ -10,6 +10,7 @@ on:
       - "cat-launcher/**"
       - ".github/workflows/cat-launcher-ci.yml"
 jobs:
+  # Keep the main branch renderer and Electron bridge buildable.
   renderer:
     runs-on: windows-latest
     steps:
