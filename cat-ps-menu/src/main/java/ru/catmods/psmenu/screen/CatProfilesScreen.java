@@ -16,41 +16,49 @@ public final class CatProfilesScreen extends Screen {
 
     @Override
     protected void init() {
-        int w = Math.min(300, width - 40);
-        int x = (width - w) / 2;
-        addDrawableChild(ButtonWidget.builder(Text.literal("НАЗАД"), button ->
-                MinecraftClient.getInstance().setScreen(parent))
-            .dimensions(x, height - 58, w, 32).build());
+        int buttonWidth = Math.min(280, width - 48);
+        addDrawableChild(ButtonWidget.builder(Text.literal("НАЗАД К ИГРЕ"),
+                button -> MinecraftClient.getInstance().setScreen(parent))
+                .dimensions((width - buttonWidth) / 2, height - 62, buttonWidth, 32).build());
     }
 
     @Override
     public void render(DrawContext context, int mouseX, int mouseY, float delta) {
         context.fill(0, 0, width, height, 0xFF080D1B);
-        context.fill(0, 0, width, height / 2, 0xFF101D3A);
-        String heading = "ПРОФИЛЬ ИГРОКА";
-        context.drawTextWithShadow(textRenderer, Text.literal(heading),
-                width / 2 - textRenderer.getWidth(heading) / 2, 54, 0xFFFFFFFF);
+        context.fill(0, 0, width, height / 2, 0xFF111D38);
+        context.fill(0, 0, width, 76, 0xAA080F20);
+        context.drawTextWithShadow(textRenderer, Text.literal("CAT  /  PLAY"), 30, 28, 0xFFF4F7FF);
+
+        String eyebrow = "УЧЁТНАЯ ЗАПИСЬ";
+        context.drawTextWithShadow(textRenderer, Text.literal(eyebrow),
+                (width - textRenderer.getWidth(eyebrow)) / 2, 91, 0xFF4A8DFF);
+        String title = "ТВОЙ ПРОФИЛЬ";
+        context.drawTextWithShadow(textRenderer, Text.literal(title),
+                (width - textRenderer.getWidth(title)) / 2, 112, 0xFFF4F7FF);
+
+        int cardWidth = Math.min(430, width - 48);
+        int left = (width - cardWidth) / 2;
+        int top = 154;
+        context.fill(left, top, left + cardWidth, top + 150, 0xCC17243D);
+        context.fill(left, top, left + 5, top + 150, 0xFF4A8DFF);
 
         String name = MinecraftClient.getInstance().getSession().getUsername();
-        String current = "Сейчас в игре: " + name;
-        context.drawTextWithShadow(textRenderer, Text.literal(current),
-                width / 2 - textRenderer.getWidth(current) / 2, 104, 0xFFE4ECFF);
+        String initial = name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase();
+        context.fill(left + 24, top + 26, left + 88, top + 90, 0xFF315C9A);
+        context.drawTextWithShadow(textRenderer, Text.literal(initial),
+                left + 47 - textRenderer.getWidth(initial) / 2, top + 48, 0xFFFFFFFF);
+        context.drawTextWithShadow(textRenderer, Text.literal(name), left + 108, top + 34, 0xFFFFFFFF);
+        context.drawTextWithShadow(textRenderer, Text.literal("ТЕКУЩИЙ ИГРОК MINECRAFT"),
+                left + 108, top + 56, 0xFF9BAAC8);
+        context.drawTextWithShadow(textRenderer, Text.literal("Аккаунт активен в этой игровой сессии."),
+                left + 24, top + 108, 0xFFD4DDF0);
 
-        String note = "Учётная запись Minecraft управляется лаунчером.";
-        context.drawTextWithShadow(textRenderer, Text.literal(note),
-                width / 2 - textRenderer.getWidth(note) / 2, 132, 0xFF9EADD0);
-
-        String note2 = "Добавление и переключение Microsoft-аккаунтов";
-        String note3 = "будет доступно через CAT Launcher.";
+        String note1 = "Управление Microsoft-аккаунтами остаётся в CAT Launcher.";
+        String note2 = "Здесь отображается профиль, с которым запущен Minecraft.";
+        context.drawTextWithShadow(textRenderer, Text.literal(note1),
+                (width - textRenderer.getWidth(note1)) / 2, top + 176, 0xFF9BAAC8);
         context.drawTextWithShadow(textRenderer, Text.literal(note2),
-                width / 2 - textRenderer.getWidth(note2) / 2, 164, 0xFF9EADD0);
-        context.drawTextWithShadow(textRenderer, Text.literal(note3),
-                width / 2 - textRenderer.getWidth(note3) / 2, 182, 0xFF9EADD0);
+                (width - textRenderer.getWidth(note2)) / 2, top + 194, 0xFF9BAAC8);
         super.render(context, mouseX, mouseY, delta);
-    }
-
-    @Override
-    public boolean shouldCloseOnEsc() {
-        return true;
     }
 }
