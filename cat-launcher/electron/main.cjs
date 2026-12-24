@@ -1,15 +1,127 @@
 const { app, BrowserWindow, ipcMain, dialog } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
+const crypto = require('node:crypto');
 const { Client } = require('minecraft-launcher-core');
+const { autoUpdater } = require('electron-updater');
+const repair = require('./repair.cjs');
 const launcher = new Client(); let win;
+let updateState = { state: 'idle', message: 'Обновления ещё не проверялись.' };
+function publishUpdate(state, message, version) {
+  updateState = { state, message, ...(version ? { version } : {}) };
+  if (win && !win.isDestroyed()) win.webContents.send('updates:status', updateState);
+}
 const dataDir = () => path.join(app.getPath('appData'), 'CAT Launcher');
 const buildsFile = () => path.join(dataDir(), 'builds.json');
+const instancesDir = () => path.join(dataDir(), 'instances');
+const backupsDir = () => path.join(dataDir(), 'backups');
 async function readBuilds(){try{return JSON.parse(await fs.readFile(buildsFile(),'utf8'));}catch{return [];}}
 async function writeBuilds(builds){await fs.mkdir(dataDir(),{recursive:true});await fs.writeFile(buildsFile(),JSON.stringify(builds,null,2),'utf8');return true;}
+async function getBuildRoot(id) {
+  const builds = await readBuilds(); const build = builds.find(b => b.id === id);
+  if (!build) throw new Error('Сборка не найдена.');
+  const root = build.gameDir ? path.resolve(build.gameDir) : path.join(instancesDir(), String(build.id));
+  await fs.mkdir(root, { recursive: true }); return { build, root };
+}
 function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
-ipcMain.handle('builds:list',readBuilds);ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
+ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
-ipcMain.handle('minecraft:launch',async(_e,p)=>{if(!p.username?.trim())throw new Error('Сначала выбери аккаунт.');const root=p.gameDir||path.join(dataDir(),'instances',p.buildId||'default');await fs.mkdir(root,{recursive:true});if((p.loader||'Vanilla')!=='Vanilla')throw new Error('Этот прототип пока запускает Vanilla. Установщики Fabric/Forge/NeoForge добавим следующим этапом.');const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:p.version,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'}};launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s)));launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s)));launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));launcher.launch(opts);return {ok:true,root};});
-app.whenReady().then(createWindow);app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+ipcMain.handle('updates:status',()=>updateState);
+ipcMain.handle('updates:check',async()=>{if(!app.isPackaged){publishUpdate('dev','Проверка обновлений доступна в установленной версии CAT Launcher.');return updateState;}try{publishUpdate('checking','Проверяем наличие обновлений…');await autoUpdater.checkForUpdates();}catch(e){publishUpdate('error','Не удалось проверить обновления: '+e.message);}return updateState;});
+ipcMain.handle('updates:download',async()=>{try{publishUpdate('downloading','Загружаем обновление…');await autoUpdater.downloadUpdate();return {ok:true};}catch(e){publishUpdate('error','Не удалось скачать обновление: '+e.message);throw e;}});
+ipcMain.handle('updates:install',()=>{autoUpdater.quitAndInstall(false,true);return {ok:true};});
+ipcMain.handle('repair:scan',async(_e,id)=>{const {build,root}=await getBuildRoot(id);return {build,scan:await repair.scanBuild(root)};});
+ipcMain.handle('repair:analyze',async(_e,id)=>{const {build,root}=await getBuildRoot(id);const scan=await repair.scanBuild(root);const diagnosis=await repair.askOllama(scan,build);return {build,scan,diagnosis};});
+ipcMain.handle('repair:backup',async(_e,id)=>{const {root}=await getBuildRoot(id);return repair.createBackup(root,backupsDir(),id);});
+ipcMain.handle('repair:restore',async(_e,p)=>{const {root}=await getBuildRoot(p.buildId);return repair.restoreBackup(root,backupsDir(),p.backupPath);});
+ipcMain.handle('repair:apply',async(_e,p)=>{const {root}=await getBuildRoot(p.buildId);if(!p.confirmed||!p.backupPath)throw new Error('Сначала подтверди действие и создай резервную копию.');const target=String(p.target||'');if(p.type==='remove_mod'){if(!target.toLowerCase().endsWith('.jar')||path.basename(target)!==target)throw new Error('Разрешено перемещать только конкретный JAR-файл.');const source=path.join(root,'mods',target);await fs.access(source);const quarantine=path.join(root,'cat-ai-quarantine');await fs.mkdir(quarantine,{recursive:true});const dest=path.join(quarantine,Date.now()+'-'+target);await fs.rename(source,dest);return {ok:true,message:'Мод перемещён в карантин, а не удалён.',path:dest};}if(p.type==='manual')return {ok:true,message:'Это рекомендация для ручного выполнения. CAT Launcher ничего не менял.'};throw new Error('Этот тип действия пока не поддерживается.');});
+async function readContentManifest(root){try{return JSON.parse(await fs.readFile(path.join(root,'.cat-content.json'),'utf8'));}catch{return {};}}
+async function writeContentManifest(root,data){await fs.writeFile(path.join(root,'.cat-content.json'),JSON.stringify(data,null,2),'utf8');}
+ipcMain.handle('content:list',async(_e,p)=>{
+ const {root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
+ const folder=path.join(root,kind==='mod'?'mods':'resourcepacks'); let files=[];
+ try{files=(await fs.readdir(folder,{withFileTypes:true})).filter(x=>x.isFile()).map(x=>x.name);}catch{}
+ const manifest=await readContentManifest(root);
+ return {files,installed:Object.entries(manifest).filter(([,v])=>v.kind===kind).map(([projectId,v])=>({projectId,file:v.file}))};
+});
+ipcMain.handle('content:remove',async(_e,p)=>{
+ const {root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
+ const manifest=await readContentManifest(root); const entry=manifest[String(p.projectId)];
+ const folder=path.join(root,kind==='mod'?'mods':'resourcepacks');
+ let filename=entry?.kind===kind?entry.file:null;
+ if(!filename&&p.slug){
+   let files=[];try{files=await fs.readdir(folder);}catch{}
+   const slug=String(p.slug).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+   filename=files.find(name=>name.toLowerCase().includes(slug)&&name.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'));
+ }
+ if(!filename||path.basename(filename)!==filename||!filename.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'))throw new Error('Не удалось безопасно определить файл этого проекта в выбранной сборке.');
+ const target=path.join(folder,filename); await fs.access(target); await fs.unlink(target);
+ delete manifest[String(p.projectId)]; await writeContentManifest(root,manifest);
+ return {ok:true,message:'Удалено из выбранной сборки: '+filename,file:filename};
+});
+async function fetchJson(url){const r=await fetch(url,{headers:{'User-Agent':'CAT-Launcher/0.1 (Minecraft launcher)'}});if(!r.ok)throw new Error('Сервер Modrinth ответил HTTP '+r.status);return r.json();}
+ipcMain.handle('content:install',async(_e,p)=>{
+ const {build,root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
+ if(kind==='mod'&&String(build.loader||'Vanilla').toLowerCase()==='vanilla')throw new Error('Для модов сначала создай сборку с Fabric, Forge, NeoForge или Quilt. Ресурс-паки работают и на Vanilla.');
+ const gameVersions=JSON.stringify([build.version]); const loaders=kind==='resourcepack'?null:JSON.stringify([String(build.loader||'vanilla').toLowerCase()]);
+ const params=new URLSearchParams({game_versions:gameVersions}); if(loaders)params.set('loaders',loaders);
+ const versions=await fetchJson('https://api.modrinth.com/v2/project/'+encodeURIComponent(p.projectId)+'/version?'+params.toString());
+ if(!Array.isArray(versions)||!versions.length)throw new Error('Для '+build.version+' и '+build.loader+' не найден совместимый файл.');
+ const selected=versions.find(v=>v.version_type==='release')||versions[0];
+ const file=selected.files?.find(f=>f.primary)||selected.files?.[0]; if(!file?.url||!file.filename)throw new Error('В выбранной версии нет файла для загрузки.');
+ const safeName=path.basename(file.filename); if(safeName!==file.filename||!safeName.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'))throw new Error('Modrinth вернул файл неожиданного типа.');
+ const folder=path.join(root,kind==='mod'?'mods':'resourcepacks'); await fs.mkdir(folder,{recursive:true});
+ const destination=path.join(folder,safeName); const manifest=await readContentManifest(root); try{await fs.access(destination);manifest[String(p.projectId)]={kind,file:safeName,slug:p.slug||''};await writeContentManifest(root,manifest);return {ok:true,message:'Уже установлено: '+safeName,file:safeName,buildId:build.id};}catch{}
+ const response=await fetch(file.url,{signal:AbortSignal.timeout(120000)}); if(!response.ok)throw new Error('Не удалось скачать файл: HTTP '+response.status);
+ const buffer=Buffer.from(await response.arrayBuffer()); if(file.size&&buffer.length!==file.size)throw new Error('Размер скачанного файла не совпал с размером на Modrinth.');
+ if(file.hashes?.sha1){const hash=crypto.createHash('sha1').update(buffer).digest('hex');if(hash!==file.hashes.sha1)throw new Error('Проверка SHA-1 не пройдена. Файл не установлен.');}
+ const temp=destination+'.download'; await fs.writeFile(temp,buffer,{flag:'wx'}); await fs.rename(temp,destination);
+ const deps=(selected.dependencies||[]).filter(d=>d.dependency_type==='required'&&d.project_id); manifest[String(p.projectId)]={kind,file:safeName,slug:p.slug||''}; await writeContentManifest(root,manifest);
+ return {ok:true,message:'Установлено в сборку «'+build.name+'»: '+safeName+(deps.length?' (есть обязательные зависимости: '+deps.length+' — установи их отдельно из каталога)':''),file:safeName,buildId:build.id};
+});
+ipcMain.handle('minecraft:launch',async(_e,p)=>{
+ if(!p.username?.trim())throw new Error('Сначала выбери аккаунт.');
+ let build=null,root;
+ if(p.buildId){const result=await getBuildRoot(p.buildId);build=result.build;root=result.root;}
+ else{root=path.join(dataDir(),'versions',String(p.version||'latest'));await fs.mkdir(root,{recursive:true});}
+ const gameVersion=build?.version||p.version; const loader=build?.loader||'Vanilla';
+ let profileVersion=gameVersion;
+ if(build&&loader!=='Vanilla'){
+   const versionsPath=path.join(root,'versions');
+   if(loader==='Fabric'||loader==='Quilt'){
+     let loaderVersion=String(build.loaderVersion||'').trim();
+     const fabric=loader==='Fabric';
+     const base=fabric?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';
+     if(!loaderVersion){
+       const available=await fetchJson(base+encodeURIComponent(gameVersion));
+       const stable=available.find(v=>v.loader?.stable!==false);
+       if(!stable)throw new Error('Не удалось найти совместимую версию '+loader+'.');
+       loaderVersion=stable.loader.version;
+     }
+     const profile=await fetchJson(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(loaderVersion)+'/profile/json');
+     if(!profile?.id||!profile?.inheritsFrom)throw new Error('Сервер '+loader+' вернул некорректный профиль.');
+     const profileDir=path.join(versionsPath,profile.id); await fs.mkdir(profileDir,{recursive:true});
+     await fs.writeFile(path.join(profileDir,profile.id+'.json'),JSON.stringify(profile,null,2),'utf8');
+     profileVersion=profile.id;
+   }else{
+     let dirs=[];try{dirs=await fs.readdir(versionsPath,{withFileTypes:true});}catch{}
+     const key=String(loader).toLowerCase();const candidates=[];
+     for(const d of dirs.filter(x=>x.isDirectory())){if(!d.name.toLowerCase().includes(key))continue;try{const meta=JSON.parse(await fs.readFile(path.join(versionsPath,d.name,d.name+'.json'),'utf8'));if(meta.inheritsFrom===gameVersion||d.name.includes(gameVersion))candidates.push(d.name);}catch{}}
+     if(!candidates.length)throw new Error('Для этой сборки '+loader+' пока не установлен автоматически. Сейчас CAT Launcher умеет получать профили Fabric и Quilt; Forge и NeoForge добавим следующим этапом.');
+     profileVersion=candidates[0];
+   }
+ }
+ const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'}};
+ launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
+ launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
+});
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.on('checking-for-update',()=>publishUpdate('checking','Проверяем наличие обновлений…'));
+autoUpdater.on('update-available',info=>publishUpdate('available','Доступна новая версия CAT Launcher.',info.version));
+autoUpdater.on('update-not-available',()=>publishUpdate('not-available','У тебя установлена последняя версия CAT Launcher.'));
+autoUpdater.on('download-progress',p=>publishUpdate('downloading','Загрузка обновления: '+Math.round(p.percent)+'%'));
+autoUpdater.on('update-downloaded',info=>publishUpdate('downloaded','Обновление '+info.version+' готово к установке.',info.version));
+autoUpdater.on('error',e=>publishUpdate('error','Ошибка обновления: '+e.message));
+app.whenReady().then(()=>{createWindow();if(app.isPackaged)setTimeout(()=>autoUpdater.checkForUpdates().catch(e=>publishUpdate('error','Не удалось проверить обновления: '+e.message)),8000);}); app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});

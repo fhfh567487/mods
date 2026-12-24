@@ -1,4 +1,3 @@
-
 {
   "name": "cat-launcher",
   "version": "0.1.0",
@@ -10,7 +9,8 @@
     "dev:ui": "vite --host 127.0.0.1",
     "dev:electron": "wait-on tcp:5173 && cross-env VITE_DEV_SERVER_URL=http://127.0.0.1:5173 electron .",
     "build": "npm run build:ui && electron-builder",
-    "build:ui": "tsc -p tsconfig.app.json --noEmit && vite build"
+    "build:ui": "tsc -p tsconfig.app.json --noEmit && vite build",
+    "release:win": "npm run build:ui && electron-builder --win nsis --publish always"
   },
   "dependencies": {
     "electron-is-dev": "^3.0.1",
@@ -18,7 +18,8 @@
     "minecraft-launcher-core": "^3.18.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "uuid": "^11.0.5"
+    "uuid": "^11.0.5",
+    "electron-updater": "^6.6.2"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
@@ -49,6 +50,14 @@
       "target": [
         "nsis"
       ]
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "fhfh567487",
+        "repo": "mods",
+        "releaseType": "release"
+      }
+    ]
   }
 }

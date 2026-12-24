@@ -1,2 +1,23 @@
 const { contextBridge, ipcRenderer } = require('electron');
-contextBridge.exposeInMainWorld('cat',{listBuilds:()=>ipcRenderer.invoke('builds:list'),saveBuilds:b=>ipcRenderer.invoke('builds:save',b),chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),getDirectory:()=>ipcRenderer.invoke('launcher:directory'),launch:p=>ipcRenderer.invoke('minecraft:launch',p),onLog:cb=>ipcRenderer.on('minecraft:log',(_e,line)=>cb(line)),onProgress:cb=>ipcRenderer.on('minecraft:progress',(_e,value)=>cb(value))});
+contextBridge.exposeInMainWorld('cat',{
+ listBuilds:()=>ipcRenderer.invoke('builds:list'),
+ saveBuilds:b=>ipcRenderer.invoke('builds:save',b),
+ chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),
+ getDirectory:()=>ipcRenderer.invoke('launcher:directory'),
+ getUpdateStatus:()=>ipcRenderer.invoke('updates:status'),
+ checkForUpdates:()=>ipcRenderer.invoke('updates:check'),
+ downloadUpdate:()=>ipcRenderer.invoke('updates:download'),
+ installUpdate:()=>ipcRenderer.invoke('updates:install'),
+ onUpdateStatus:cb=>ipcRenderer.on('updates:status',(_e,status)=>cb(status)),
+ launch:p=>ipcRenderer.invoke('minecraft:launch',p),
+ installContent:p=>ipcRenderer.invoke('content:install',p),
+ listInstalledContent:p=>ipcRenderer.invoke('content:list',p),
+ removeContent:p=>ipcRenderer.invoke('content:remove',p),
+ repairScan:id=>ipcRenderer.invoke('repair:scan',id),
+ repairAnalyze:id=>ipcRenderer.invoke('repair:analyze',id),
+ repairBackup:id=>ipcRenderer.invoke('repair:backup',id),
+ repairRestore:p=>ipcRenderer.invoke('repair:restore',p),
+ repairApply:p=>ipcRenderer.invoke('repair:apply',p),
+ onLog:cb=>ipcRenderer.on('minecraft:log',(_e,line)=>cb(line)),
+ onProgress:cb=>ipcRenderer.on('minecraft:progress',(_e,value)=>cb(value))
+});

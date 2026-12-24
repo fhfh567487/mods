@@ -1,0 +1,30 @@
+name: Build and publish CAT Launcher
+on:
+  push:
+    tags:
+      - "v*"
+permissions:
+  contents: write
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cat-launcher/package-lock.json
+      - name: Install dependencies
+        working-directory: cat-launcher
+        run: npm install
+      - name: Build renderer
+        working-directory: cat-launcher
+        run: npm run build:ui
+      - name: Build and publish Windows installer
+        working-directory: cat-launcher
+        run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
