@@ -5,6 +5,11 @@ declare global {
   saveBuilds: (builds: Build[]) => Promise<boolean>;
   chooseFolder: () => Promise<string|null>;
   getDirectory: () => Promise<string>;
+  getUpdateStatus: () => Promise<{state:string;message:string;version?:string}>;
+  checkForUpdates: () => Promise<{state:string;message:string;version?:string}>;
+  downloadUpdate: () => Promise<any>;
+  installUpdate: () => Promise<any>;
+  onUpdateStatus: (callback:(status:{state:string;message:string;version?:string})=>void)=>void;
   launch: (payload: any) => Promise<any>;
   installContent: (payload:{buildId:string;projectId:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string;buildId?:string}>;
   repairScan: (id:string) => Promise<any>;
