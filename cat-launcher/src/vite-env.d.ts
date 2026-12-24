@@ -11,7 +11,7 @@ declare global {
   installUpdate: () => Promise<any>;
   onUpdateStatus: (callback:(status:{state:string;message:string;version?:string})=>void)=>void;
   launch: (payload: any) => Promise<any>;
-  searchContent: (payload:{buildId:string;kind:'mod'|'resourcepack';source:'modrinth'|'curseforge';query?:string;sort?:string;limit?:number})=>Promise<any[]>;
+  searchContent: (payload:{buildId:string;kind:'mod'|'resourcepack';source:'modrinth'|'curseforge';query?:string;sort?:string;limit?:number;category?:string})=>Promise<any[]>;
   installContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack';source?:'modrinth'|'curseforge'})=>Promise<{ok:boolean;message:string;file?:string;files?:string[];buildId?:string}>;
   installLoader: (payload:{buildId:string})=>Promise<{ok:boolean;profile:string;loaderVersion:string;message:string}>;
   getIntegrationConfig:()=>Promise<{microsoftClientId:string;hasCurseForgeKey:boolean}>;
