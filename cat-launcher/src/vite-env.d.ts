@@ -11,7 +11,15 @@ declare global {
   installUpdate: () => Promise<any>;
   onUpdateStatus: (callback:(status:{state:string;message:string;version?:string})=>void)=>void;
   launch: (payload: any) => Promise<any>;
-  installContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string;buildId?:string}>;
+  searchContent: (payload:{buildId:string;kind:'mod'|'resourcepack';source:'modrinth'|'curseforge';query?:string;sort?:string;limit?:number})=>Promise<any[]>;
+  installContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack';source?:'modrinth'|'curseforge'})=>Promise<{ok:boolean;message:string;file?:string;files?:string[];buildId?:string}>;
+  installLoader: (payload:{buildId:string})=>Promise<{ok:boolean;profile:string;loaderVersion:string;message:string}>;
+  getIntegrationConfig:()=>Promise<{microsoftClientId:string;hasCurseForgeKey:boolean}>;
+  saveIntegrationConfig:(payload:{microsoftClientId?:string;curseforgeApiKey?:string})=>Promise<{microsoftClientId:string;hasCurseForgeKey:boolean}>;
+  beginMicrosoftLogin:()=>Promise<{userCode:string;url:string;message:string}>;
+  pollMicrosoftLogin:()=>Promise<{pending:boolean;message?:string;account?:{name:string;uuid:string}}>;
+  getMicrosoftStatus:()=>Promise<{connected:boolean;account?:{name:string;uuid:string}}>;
+  logoutMicrosoft:()=>Promise<{ok:boolean}>;
   listInstalledContent: (payload:{buildId:string;kind:'mod'|'resourcepack'})=>Promise<{files:string[];installed:{projectId:string;file:string}[]}>;
   removeContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string}>;
   repairScan: (id:string) => Promise<any>;
