@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Gamepad2, Plus, Settings, UserRound, Volume2, VolumeX, Search, Play, Trash2, RefreshCw, X, Server, Globe2, Layers, Puzzle, Palette, Bot, FolderOpen, ChevronRight, Wifi, HardDrive, Sparkles } from 'lucide-react';
+import { Plus, Settings, UserRound, Volume2, VolumeX, Search, Play, Trash2, RefreshCw, X, Server, Globe2, Layers, Puzzle, Palette, Bot, ChevronRight, Wifi, HardDrive, Sparkles, PackagePlus, Users, Gauge } from 'lucide-react';
 import type { Build } from './vite-env';
 
 type ServerEntry = { id: string; name: string; host: string; port: number };
@@ -301,6 +301,7 @@ export default function Ps5Home(props: Props) {
       </>}
     </main>
 
+    <div className="ps5-extra-nav"><span>CAT WORKSPACE</span><button onClick={() => props.onNavigate('CAT Workshop')}><PackagePlus size={15}/> Workshop</button><button onClick={() => props.onNavigate('CAT Social')}><Users size={15}/> Social</button><button onClick={() => props.onNavigate('CAT Desktop')}><Gauge size={15}/> Desktop</button></div>
     <footer className="ps5-footer"><span><i/> CAT Launcher готов к игре</span><span>Вошёл как {props.account}</span><span>✦ Сделано с любовью к Minecraft</span></footer>
 
     {showServerModal && <div className="ps5-modal-backdrop" onClick={() => setShowServerModal(false)}><form className="ps5-modal" onClick={event => event.stopPropagation()} onSubmit={addServer}><button type="button" className="ps5-modal-close" onClick={() => setShowServerModal(false)}><X/></button><div className="ps5-kicker">GAMES · НОВЫЙ ЭЛЕМЕНТ</div><h2>Добавить сервер</h2><p>Укажи название и адрес Java-сервера.</p><label>Название<input value={serverName} onChange={event => setServerName(event.target.value)} placeholder="Например, Hypixel"/></label><label>Адрес сервера<input value={serverAddress} onChange={event => setServerAddress(event.target.value)} placeholder="play.example.net или play.example.net:25565" required/></label><label>Порт<input type="number" min="1" max="65535" value={serverPort} onChange={event => setServerPort(event.target.value)}/></label><button className="ps5-primary full" type="submit"><Plus size={18}/> Добавить в Games</button></form></div>}
