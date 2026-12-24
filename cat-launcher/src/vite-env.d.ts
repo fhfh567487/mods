@@ -11,7 +11,9 @@ declare global {
   installUpdate: () => Promise<any>;
   onUpdateStatus: (callback:(status:{state:string;message:string;version?:string})=>void)=>void;
   launch: (payload: any) => Promise<any>;
-  installContent: (payload:{buildId:string;projectId:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string;buildId?:string}>;
+  installContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string;buildId?:string}>;
+  listInstalledContent: (payload:{buildId:string;kind:'mod'|'resourcepack'})=>Promise<{files:string[];installed:{projectId:string;file:string}[]}>;
+  removeContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string}>;
   repairScan: (id:string) => Promise<any>;
   repairAnalyze: (id:string) => Promise<any>;
   repairBackup: (id:string) => Promise<any>;
