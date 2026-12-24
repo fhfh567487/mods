@@ -35,3 +35,8 @@ html[data-cat-theme="emerald"] .panel,html[data-cat-theme="emerald"] .eco-panel,
 
 /* Clear update state and progress */
 .update-copy{flex:1;min-width:260px}.update-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:7px}.version-pill{display:inline-flex;align-items:center;padding:5px 9px;border-radius:20px;background:#392553;border:1px solid #76549a;color:#e3c9ff;font-size:10px;font-weight:800}.update-progress{display:flex;align-items:center;gap:10px;margin-top:12px;max-width:520px}.update-progress-track{height:9px;flex:1;overflow:hidden;border-radius:20px;background:#100b20;border:1px solid #50376c}.update-progress-track span{display:block;height:100%;border-radius:20px;background:linear-gradient(90deg,#8c50d5,#d7a5ff);transition:width .25s}.update-progress>b{min-width:42px;text-align:right;color:#e4c9ff;font-size:11px}.update-success{margin-top:10px;color:#91e2b2;font-size:11px;font-weight:750}.update-setting{align-items:flex-start}
+
+
+/* Imported instances and compact build actions */
+.build-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.microsoft-avatar{background:#17345c;color:#9acbff;border:1px solid #2e5b91}
