@@ -33,7 +33,8 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
          try{absolute=path.resolve(file);}catch{return originalCheckSum(expectedHash,file);}
          let stat;
          try{stat=fsSync.statSync(absolute);}catch{return false;}
-         const previous=validatedFiles[absolute];
+         const cacheKey=path.relative(root,absolute).split(path.sep).join('/');
+         const previous=validatedFiles[cacheKey];
          if(previous&&previous.hash===expectedHash&&previous.size===stat.size&&previous.mtimeMs===stat.mtimeMs&&previous.ctimeMs===stat.ctimeMs){
            return true;
          }
@@ -41,7 +42,7 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
          if(valid){
            try{
              const latest=fsSync.statSync(absolute);
-             validatedFiles[absolute]={hash:expectedHash,size:latest.size,mtimeMs:latest.mtimeMs,ctimeMs:latest.ctimeMs};
+             validatedFiles[cacheKey]={hash:expectedHash,size:latest.size,mtimeMs:latest.mtimeMs,ctimeMs:latest.ctimeMs};
              cacheDirty=true;
            }catch{}
          }
@@ -76,7 +77,6 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
    }
  };
 
- const cfgFile=()=>path.join(dataDir(),'integrations.secure.json');
  const cfgFile=()=>path.join(dataDir(),'integrations.secure.json');
  async function read(){try{const x=JSON.parse(await fs.readFile(cfgFile(),'utf8'));if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage недоступен.');return JSON.parse(safeStorage.decryptString(Buffer.from(x.payload,'base64')));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
  async function write(x){if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage недоступен.');await fs.mkdir(dataDir(),{recursive:true});await fs.writeFile(cfgFile(),JSON.stringify({payload:safeStorage.encryptString(JSON.stringify(x)).toString('base64')}));}
