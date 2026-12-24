@@ -209,7 +209,7 @@ export default function Ps5Home(props: Props) {
         <button className="ps5-primary" onClick={() => setStage('users')}><span className="ps5-button-mark">PS</span> Продолжить <ChevronRight size={18}/></button>
         <small>Нажми, чтобы выбрать пользователя</small>
       </div>
-      <div className="ps5-auth-bottom"><span>CAT LAUNCHER</span><span>ОФЛАЙН И MICROSOFT ПРОФИЛИ</span></div>
+      <div className="ps5-auth-bottom"><span>CAT LAUNCHER</span><span>ЛОКАЛЬНЫЕ ПРОФИЛИ · MICROSOFT В РАЗДЕЛЕ АККАУНТЫ</span></div>
     </div>;
   }
 
