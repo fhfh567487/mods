@@ -40,3 +40,4 @@ html[data-cat-theme="emerald"] .panel,html[data-cat-theme="emerald"] .eco-panel,
 /* Imported instances and compact build actions */
 .build-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .microsoft-avatar{background:#17345c;color:#9acbff;border:1px solid #2e5b91}
+.auth-mode-row select{background:#120d20;border:1px solid #49365f;color:#eee5ff;border-radius:10px;padding:10px 12px;min-width:135px}.auth-mode-row>div:nth-child(2){flex:1;min-width:0}
