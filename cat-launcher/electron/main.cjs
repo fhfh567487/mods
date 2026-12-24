@@ -3,8 +3,14 @@ const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 const { Client } = require('minecraft-launcher-core');
+const { autoUpdater } = require('electron-updater');
 const repair = require('./repair.cjs');
 const launcher = new Client(); let win;
+let updateState = { state: 'idle', message: 'Обновления ещё не проверялись.' };
+function publishUpdate(state, message, version) {
+  updateState = { state, message, ...(version ? { version } : {}) };
+  if (win && !win.isDestroyed()) win.webContents.send('updates:status', updateState);
+}
 const dataDir = () => path.join(app.getPath('appData'), 'CAT Launcher');
 const buildsFile = () => path.join(dataDir(), 'builds.json');
 const instancesDir = () => path.join(dataDir(), 'instances');
@@ -21,6 +27,10 @@ function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:10
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
+ipcMain.handle('updates:status',()=>updateState);
+ipcMain.handle('updates:check',async()=>{if(!app.isPackaged){publishUpdate('dev','Проверка обновлений доступна в установленной версии CAT Launcher.');return updateState;}try{publishUpdate('checking','Проверяем наличие обновлений…');await autoUpdater.checkForUpdates();}catch(e){publishUpdate('error','Не удалось проверить обновления: '+e.message);}return updateState;});
+ipcMain.handle('updates:download',async()=>{try{publishUpdate('downloading','Загружаем обновление…');await autoUpdater.downloadUpdate();return {ok:true};}catch(e){publishUpdate('error','Не удалось скачать обновление: '+e.message);throw e;}});
+ipcMain.handle('updates:install',()=>{autoUpdater.quitAndInstall(false,true);return {ok:true};});
 ipcMain.handle('repair:scan',async(_e,id)=>{const {build,root}=await getBuildRoot(id);return {build,scan:await repair.scanBuild(root)};});
 ipcMain.handle('repair:analyze',async(_e,id)=>{const {build,root}=await getBuildRoot(id);const scan=await repair.scanBuild(root);const diagnosis=await repair.askOllama(scan,build);return {build,scan,diagnosis};});
 ipcMain.handle('repair:backup',async(_e,id)=>{const {root}=await getBuildRoot(id);return repair.createBackup(root,backupsDir(),id);});
@@ -82,4 +92,12 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
  launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
 });
-app.whenReady().then(createWindow); app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+autoUpdater.autoDownload = false;
+autoUpdater.autoInstallOnAppQuit = true;
+autoUpdater.on('checking-for-update',()=>publishUpdate('checking','Проверяем наличие обновлений…'));
+autoUpdater.on('update-available',info=>publishUpdate('available','Доступна новая версия CAT Launcher.',info.version));
+autoUpdater.on('update-not-available',()=>publishUpdate('not-available','У тебя установлена последняя версия CAT Launcher.'));
+autoUpdater.on('download-progress',p=>publishUpdate('downloading','Загрузка обновления: '+Math.round(p.percent)+'%'));
+autoUpdater.on('update-downloaded',info=>publishUpdate('downloaded','Обновление '+info.version+' готово к установке.',info.version));
+autoUpdater.on('error',e=>publishUpdate('error','Ошибка обновления: '+e.message));
+app.whenReady().then(()=>{createWindow();if(app.isPackaged)setTimeout(()=>autoUpdater.checkForUpdates().catch(e=>publishUpdate('error','Не удалось проверить обновления: '+e.message)),8000);}); app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
