@@ -1,10 +1,11 @@
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
 const { Client } = require('minecraft-launcher-core');
 const { autoUpdater } = require('electron-updater');
 const repair = require('./repair.cjs');
+const { createIntegrations } = require('./integrations.cjs');
 const launcher = new Client(); let win;
 let updateState = { state: 'idle', message: 'Обновления ещё не проверялись.' };
 function publishUpdate(state, message, version) {
@@ -43,11 +44,11 @@ ipcMain.handle('content:list',async(_e,p)=>{
  const folder=path.join(root,kind==='mod'?'mods':'resourcepacks'); let files=[];
  try{files=(await fs.readdir(folder,{withFileTypes:true})).filter(x=>x.isFile()).map(x=>x.name);}catch{}
  const manifest=await readContentManifest(root);
- return {files,installed:Object.entries(manifest).filter(([,v])=>v.kind===kind).map(([projectId,v])=>({projectId,file:v.file}))};
+ return {files,installed:Object.entries(manifest).filter(([,v])=>v.kind===kind).map(([projectId,v])=>({projectId:v.projectId||projectId.split(':').pop(),file:v.file}))};
 });
 ipcMain.handle('content:remove',async(_e,p)=>{
  const {root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
- const manifest=await readContentManifest(root); const entry=manifest[String(p.projectId)];
+ const manifest=await readContentManifest(root); const entry=manifest[String(p.projectId)]||manifest['modrinth:'+p.projectId]||manifest['curseforge:'+p.projectId];
  const folder=path.join(root,kind==='mod'?'mods':'resourcepacks');
  let filename=entry?.kind===kind?entry.file:null;
  if(!filename&&p.slug){
@@ -57,7 +58,7 @@ ipcMain.handle('content:remove',async(_e,p)=>{
  }
  if(!filename||path.basename(filename)!==filename||!filename.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'))throw new Error('Не удалось безопасно определить файл этого проекта в выбранной сборке.');
  const target=path.join(folder,filename); await fs.access(target); await fs.unlink(target);
- delete manifest[String(p.projectId)]; await writeContentManifest(root,manifest);
+ delete manifest[String(p.projectId)]; delete manifest['modrinth:'+p.projectId]; delete manifest['curseforge:'+p.projectId]; await writeContentManifest(root,manifest);
  return {ok:true,message:'Удалено из выбранной сборки: '+filename,file:filename};
 });
 async function fetchJson(url){const r=await fetch(url,{headers:{'User-Agent':'CAT-Launcher/0.1 (Minecraft launcher)'}});if(!r.ok)throw new Error('Сервер Modrinth ответил HTTP '+r.status);return r.json();}
@@ -116,6 +117,7 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
  launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
 });
+createIntegrations({ ipcMain, safeStorage, shell, launcher, getBuildRoot, dataDir });
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.on('checking-for-update',()=>publishUpdate('checking','Проверяем наличие обновлений…'));
