@@ -90,10 +90,23 @@ async function restoreBackup(root, backupRoot, backupPath) {
   if (!(await exists(resolvedBackup))) throw new Error('Резервная копия не найдена.');
   const resolvedRoot = path.resolve(root);
   if (resolvedRoot === path.parse(resolvedRoot).root) throw new Error('Запрещено восстанавливать системный корень.');
-  const temp = resolvedRoot + '.cat-restore-' + crypto.randomBytes(4).toString('hex');
+  const nonce = crypto.randomBytes(6).toString('hex');
+  const temp = resolvedRoot + '.cat-restore-' + nonce;
+  const previous = resolvedRoot + '.cat-before-restore-' + nonce;
   await fs.cp(resolvedBackup, temp, { recursive: true, errorOnExist: true });
-  await fs.rm(resolvedRoot, { recursive: true, force: true });
-  await fs.rename(temp, resolvedRoot);
+  let movedPrevious = false;
+  try {
+    try { await fs.rename(resolvedRoot, previous); movedPrevious = true; }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
+    await fs.rename(temp, resolvedRoot);
+  } catch (error) {
+    await fs.rm(temp, { recursive: true, force: true }).catch(() => {});
+    if (movedPrevious) {
+      await fs.rename(previous, resolvedRoot).catch(() => {});
+    }
+    throw new Error('Откат не завершился. Предыдущая папка сохранена: ' + (movedPrevious ? previous : 'исходная папка') + '. Причина: ' + error.message);
+  }
+  if (movedPrevious) await fs.rm(previous, { recursive: true, force: true });
   return { ok: true, restoredFrom: resolvedBackup };
 }
 
