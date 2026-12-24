@@ -5,6 +5,7 @@ contextBridge.exposeInMainWorld('cat',{
  chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),
  getDirectory:()=>ipcRenderer.invoke('launcher:directory'),
  launch:p=>ipcRenderer.invoke('minecraft:launch',p),
+ installContent:p=>ipcRenderer.invoke('content:install',p),
  repairScan:id=>ipcRenderer.invoke('repair:scan',id),
  repairAnalyze:id=>ipcRenderer.invoke('repair:analyze',id),
  repairBackup:id=>ipcRenderer.invoke('repair:backup',id),
