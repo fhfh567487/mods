@@ -5,6 +5,8 @@ declare global {
   saveBuilds: (builds: Build[]) => Promise<boolean>;
   chooseFolder: () => Promise<string|null>;
   getDirectory: () => Promise<string>;
+  getSystemMetrics: () => Promise<{totalMem:number;freeMem:number;usedMem:number;cpuCount:number;cpuLoad:number;processRss:number;platform:string;uptime:number}>;
+  askAssistant: (payload:{prompt:string;context?:any}) => Promise<{answer:string}>;
   getUpdateStatus: () => Promise<{state:string;message:string;version?:string}>;
   checkForUpdates: () => Promise<{state:string;message:string;version?:string}>;
   downloadUpdate: () => Promise<any>;
