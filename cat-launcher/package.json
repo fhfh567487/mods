@@ -1,6 +1,6 @@
 {
   "name": "cat-launcher",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "CAT Launcher - Minecraft launcher for Windows",
   "main": "electron/main.cjs",
@@ -36,7 +36,7 @@
   },
   "build": {
     "appId": "ru.catlauncher.app",
-    "productName": "CAT Launcher",
+    "productName": "CAT Launcher Alpha",
     "directories": {
       "output": "release"
     },
