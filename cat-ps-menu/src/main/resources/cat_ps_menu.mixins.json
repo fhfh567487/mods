@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "package": "ru.catmods.psmenu.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["TitleScreenMixin"],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
