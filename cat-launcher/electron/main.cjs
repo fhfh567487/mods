@@ -54,11 +54,29 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
  const gameVersion=build?.version||p.version; const loader=build?.loader||'Vanilla';
  let profileVersion=gameVersion;
  if(build&&loader!=='Vanilla'){
-   const versionsPath=path.join(root,'versions'); let dirs=[]; try{dirs=await fs.readdir(versionsPath,{withFileTypes:true});}catch{}
-   const key=String(loader).toLowerCase(); const candidates=[];
-   for(const d of dirs.filter(x=>x.isDirectory())){if(!d.name.toLowerCase().includes(key))continue;try{const meta=JSON.parse(await fs.readFile(path.join(versionsPath,d.name,d.name+'.json'),'utf8'));if(meta.inheritsFrom===gameVersion||d.name.includes(gameVersion))candidates.push(d.name);}catch{}}
-   if(!candidates.length)throw new Error('В этой сборке ещё не установлен '+loader+'. Пока CAT Launcher запускает обычные версии Minecraft и сборки Vanilla; установщик загрузчиков добавим отдельно.');
-   profileVersion=candidates[0];
+   const versionsPath=path.join(root,'versions');
+   if(loader==='Fabric'||loader==='Quilt'){
+     let loaderVersion=String(build.loaderVersion||'').trim();
+     const fabric=loader==='Fabric';
+     const base=fabric?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';
+     if(!loaderVersion){
+       const available=await fetchJson(base+encodeURIComponent(gameVersion));
+       const stable=available.find(v=>v.loader?.stable!==false);
+       if(!stable)throw new Error('Не удалось найти совместимую версию '+loader+'.');
+       loaderVersion=stable.loader.version;
+     }
+     const profile=await fetchJson(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(loaderVersion)+'/profile/json');
+     if(!profile?.id||!profile?.inheritsFrom)throw new Error('Сервер '+loader+' вернул некорректный профиль.');
+     const profileDir=path.join(versionsPath,profile.id); await fs.mkdir(profileDir,{recursive:true});
+     await fs.writeFile(path.join(profileDir,profile.id+'.json'),JSON.stringify(profile,null,2),'utf8');
+     profileVersion=profile.id;
+   }else{
+     let dirs=[];try{dirs=await fs.readdir(versionsPath,{withFileTypes:true});}catch{}
+     const key=String(loader).toLowerCase();const candidates=[];
+     for(const d of dirs.filter(x=>x.isDirectory())){if(!d.name.toLowerCase().includes(key))continue;try{const meta=JSON.parse(await fs.readFile(path.join(versionsPath,d.name,d.name+'.json'),'utf8'));if(meta.inheritsFrom===gameVersion||d.name.includes(gameVersion))candidates.push(d.name);}catch{}}
+     if(!candidates.length)throw new Error('Для этой сборки '+loader+' пока не установлен автоматически. Сейчас CAT Launcher умеет получать профили Fabric и Quilt; Forge и NeoForge добавим следующим этапом.');
+     profileVersion=candidates[0];
+   }
  }
  const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'}};
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
