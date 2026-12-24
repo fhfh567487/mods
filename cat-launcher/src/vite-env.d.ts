@@ -2,6 +2,7 @@
 declare global {
  interface Window { cat: {
   listBuilds: () => Promise<Build[]>;
+  importPrismInstances: () => Promise<{cancelled:boolean;builds:Build[];imported:Build[]}>;
   saveBuilds: (builds: Build[]) => Promise<boolean>;
   chooseFolder: () => Promise<string|null>;
   getDirectory: () => Promise<string>;
