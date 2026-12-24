@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feature/cat-launcher-full-integration
+      - feature/cat-ecosystem
   pull_request:
     paths:
       - "cat-launcher/**"
