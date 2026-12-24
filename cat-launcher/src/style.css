@@ -41,3 +41,25 @@ html[data-cat-theme="emerald"] .panel,html[data-cat-theme="emerald"] .eco-panel,
 .build-head-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .microsoft-avatar{background:#17345c;color:#9acbff;border:1px solid #2e5b91}
 .auth-mode-row select{background:#120d20;border:1px solid #49365f;color:#eee5ff;border-radius:10px;padding:10px 12px;min-width:135px}.auth-mode-row>div:nth-child(2){flex:1;min-width:0}
+
+/* Minecraft launch progress plate */
+.launch-progress-card{position:fixed;right:26px;bottom:26px;z-index:30;width:min(440px,calc(100vw - 32px));padding:17px 18px;border:1px solid #7653a0;border-radius:18px;background:linear-gradient(145deg,#26183aee,#171023f5);backdrop-filter:blur(16px);box-shadow:0 18px 60px #08051199;color:#f4eaff;animation:cat-launch-card-in .22s ease-out}
+.launch-progress-header{display:flex;align-items:center;gap:12px;min-width:0}
+.launch-progress-icon{width:37px;height:37px;flex-shrink:0;border-radius:12px;display:grid;place-items:center;background:#6c43a0;color:#f4dcff}
+.launch-progress-heading{flex:1;min-width:0}
+.launch-progress-heading b,.launch-progress-heading small{display:block}
+.launch-progress-heading b{font-size:13px;font-weight:850}
+.launch-progress-heading small{margin-top:4px;color:#c0aed8;font-size:10px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.launch-progress-percent{color:#e5c4ff;font-size:17px;font-weight:900;font-variant-numeric:tabular-nums}
+.launch-progress-close{display:grid;place-items:center;width:27px;height:27px;border:0;border-radius:8px;background:#ffffff10;color:#d9c8ee}
+.launch-progress-track{height:9px;margin-top:15px;overflow:hidden;border:1px solid #594171;border-radius:30px;background:#100b1b}
+.launch-progress-track span{display:block;height:100%;border-radius:30px;background:linear-gradient(90deg,#9254d6,#dfb0ff);box-shadow:0 0 16px #b978ff66;transition:width .28s ease}
+.launch-progress-track span.indeterminate{width:35%!important;animation:cat-launch-indeterminate 1.4s ease-in-out infinite}
+.launch-progress-meta{display:flex;flex-wrap:wrap;justify-content:space-between;gap:5px 12px;margin-top:10px;color:#b9a7d0;font-size:10px}
+.launch-progress-file{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.launch-progress-note,.launch-progress-error{margin-top:9px;color:#a997bf;font-size:10px;line-height:1.45}
+.launch-progress-error{color:#ffb5c3}
+.launch-progress-spinner{width:17px;height:17px;border:2px solid #ead8ff55;border-top-color:#fff;border-radius:50%;animation:cat-launch-spin .75s linear infinite}
+@keyframes cat-launch-spin{to{transform:rotate(360deg)}}
+@keyframes cat-launch-indeterminate{0%{transform:translateX(-110%)}100%{transform:translateX(310%)}}
+@keyframes cat-launch-card-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}

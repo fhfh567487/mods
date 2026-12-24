@@ -3,15 +3,61 @@ import { Home, Layers, Puzzle, Palette, Settings, UserRound, Cat, Play, Plus, Se
 import type { Build } from './vite-env';
 import Ecosystem from './Ecosystem';
 
-const APP_VERSION = '0.2.4';
+const APP_VERSION = '0.2.5';
 const APP_CHANNEL = 'Alpha';
 type Page = 'Главная'|'Сборки'|'Моды'|'Ресурспаки'|'Аккаунты'|'Настройки'|'CAT AI Repair'|'CAT Workshop'|'CAT AI'|'CAT Social'|'CAT Desktop';
 const nav = [{name:'Главная',icon:Home},{name:'Сборки',icon:Layers},{name:'Моды',icon:Puzzle},{name:'Ресурспаки',icon:Palette},{name:'CAT Workshop',icon:PackagePlus},{name:'CAT AI',icon:Bot},{name:'CAT Social',icon:Users},{name:'CAT Desktop',icon:Gauge},{name:'Аккаунты',icon:UserRound},{name:'Настройки',icon:Settings}] as const;
 const loaders = ['Vanilla','Fabric','Forge','NeoForge','Quilt'];
+type LaunchProgressState = {
+ state:'preparing'|'downloading'|'launching'|'started'|'error'|'closed';
+ phase:string;
+ percent:number|null;
+ task?:number;
+ total?:number;
+ file?:string;
+ filePercent?:number|null;
+ fileCurrent?:number;
+ fileTotal?:number;
+ message?:string;
+ exitCode?:number;
+};
 export default function App(){
  const [page,setPage]=useState<Page>('Главная'); const [builds,setBuilds]=useState<Build[]>([]); const [versions,setVersions]=useState<string[]>([]); const [version,setVersion]=useState('1.21.11'); const [launchChoice,setLaunchChoice]=useState('version::1.21.11'); const [account,setAccount]=useState(localStorage.getItem('cat-user')||'Player'); const [authMode,setAuthMode]=useState<'offline'|'microsoft'>(()=>localStorage.getItem('cat-auth-mode')==='microsoft'?'microsoft':'offline'); const [accounts,setAccounts]=useState<string[]>(JSON.parse(localStorage.getItem('cat-accounts')||'["Player"]'));
- const [query,setQuery]=useState(''); const [catalogSort,setCatalogSort]=useState('popular'); const [catalogCategory,setCatalogCategory]=useState(''); const [mods,setMods]=useState<any[]>([]); const [source,setSource]=useState<'modrinth'|'curseforge'>('modrinth'); const [catalogBuildId,setCatalogBuildId]=useState(''); const [showCatalogBuildPicker,setShowCatalogBuildPicker]=useState(false); const [installingId,setInstallingId]=useState(''); const [installedContent,setInstalledContent]=useState<{projectIds:string[];files:string[]}>({projectIds:[],files:[]}); const [busy,setBusy]=useState(false); const [message,setMessage]=useState(''); const [showCreate,setShowCreate]=useState(false); const [newName,setNewName]=useState('Моя сборка'); const [newVersion,setNewVersion]=useState('1.21.11'); const [newLoader,setNewLoader]=useState('Fabric'); const [newLoaderVersion,setNewLoaderVersion]=useState(''); const [logs,setLogs]=useState<string[]>([]); const [memory,setMemory]=useState(4096); const [repairBuild,setRepairBuild]=useState<Build|null>(null); const [repairResult,setRepairResult]=useState<any>(null); const [repairBackup,setRepairBackup]=useState<any>(null); const [repairBusy,setRepairBusy]=useState(false); const [repairNotice,setRepairNotice]=useState(''); const [updateInfo,setUpdateInfo]=useState<{state:string;message:string;version?:string;progress?:number}>({state:'idle',message:'Проверяем обновления…'}); const [msClientId,setMsClientId]=useState(''); const [curseforgeKey,setCurseforgeKey]=useState(''); const [hasCurseforgeKey,setHasCurseforgeKey]=useState(false); const [msAccount,setMsAccount]=useState<{name:string;uuid:string}|null>(null); const [msCode,setMsCode]=useState(''); const [integrationBusy,setIntegrationBusy]=useState(false);
- useEffect(()=>{window.cat.listBuilds().then(setBuilds).catch(()=>{}); fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json').then(r=>r.json()).then(d=>setVersions(d.versions.filter((v:any)=>v.type==='release').map((v:any)=>v.id))).catch(()=>setMessage('Не удалось получить список версий Minecraft.')); window.cat.onLog(line=>setLogs(old=>[...old.slice(-80),line])); window.cat.onUpdateStatus(setUpdateInfo); window.cat.getUpdateStatus().then(status=>{setUpdateInfo(status);if(status.state!=='installed')window.cat.checkForUpdates().catch(()=>{});}).catch(()=>window.cat.checkForUpdates().catch(()=>{})); window.cat.getIntegrationConfig().then(x=>{setMsClientId(x.microsoftClientId);setHasCurseforgeKey(x.hasCurseForgeKey);}).catch(()=>{}); window.cat.getMicrosoftStatus().then(x=>{if(x.connected&&x.account){setMsAccount(x.account);setAccount(x.account.name);}}).catch(()=>{});},[]);
+ const [query,setQuery]=useState(''); const [catalogSort,setCatalogSort]=useState('popular'); const [catalogCategory,setCatalogCategory]=useState(''); const [mods,setMods]=useState<any[]>([]); const [source,setSource]=useState<'modrinth'|'curseforge'>('modrinth'); const [catalogBuildId,setCatalogBuildId]=useState(''); const [showCatalogBuildPicker,setShowCatalogBuildPicker]=useState(false); const [installingId,setInstallingId]=useState(''); const [installedContent,setInstalledContent]=useState<{projectIds:string[];files:string[]}>({projectIds:[],files:[]}); const [busy,setBusy]=useState(false); const [message,setMessage]=useState(''); const [showCreate,setShowCreate]=useState(false); const [newName,setNewName]=useState('Моя сборка'); const [newVersion,setNewVersion]=useState('1.21.11'); const [newLoader,setNewLoader]=useState('Fabric'); const [newLoaderVersion,setNewLoaderVersion]=useState(''); const [logs,setLogs]=useState<string[]>([]); const [memory,setMemory]=useState(4096); const [repairBuild,setRepairBuild]=useState<Build|null>(null); const [repairResult,setRepairResult]=useState<any>(null); const [repairBackup,setRepairBackup]=useState<any>(null); const [repairBusy,setRepairBusy]=useState(false); const [repairNotice,setRepairNotice]=useState(''); const [updateInfo,setUpdateInfo]=useState<{state:string;message:string;version?:string;progress?:number}>({state:'idle',message:'Проверяем обновления…'}); const [msClientId,setMsClientId]=useState(''); const [curseforgeKey,setCurseforgeKey]=useState(''); const [hasCurseforgeKey,setHasCurseforgeKey]=useState(false); const [msAccount,setMsAccount]=useState<{name:string;uuid:string}|null>(null); const [msCode,setMsCode]=useState(''); const [integrationBusy,setIntegrationBusy]=useState(false); const [launchProgress,setLaunchProgress]=useState<LaunchProgressState|null>(null);
+ useEffect(()=>{window.cat.listBuilds().then(setBuilds).catch(()=>{}); fetch('https://launchermeta.mojang.com/mc/game/version_manifest_v2.json').then(r=>r.json()).then(d=>setVersions(d.versions.filter((v:any)=>v.type==='release').map((v:any)=>v.id))).catch(()=>setMessage('Не удалось получить список версий Minecraft.')); window.cat.onLog(line=>setLogs(old=>[...old.slice(-80),line]));
+ window.cat.onProgress((event:any)=>{
+   setLaunchProgress(previous=>{
+     if(!previous&&event?.kind!=='state'&&event?.kind!=='phase'&&event?.kind!=='launching'&&event?.kind!=='startup-failed')return previous;
+     const current:LaunchProgressState=previous||{state:'preparing',phase:'Подготовка Minecraft',percent:null};
+     if(event?.kind==='state'){
+       const nextState=event.state as LaunchProgressState['state'];
+       return {...current,state:nextState,phase:String(event.phase||current.phase),percent:event.percent===null?null:(Number.isFinite(event.percent)?Number(event.percent):current.percent),message:event.message||undefined,filePercent:null};
+     }
+     if(event?.kind==='phase'){
+       const type=String(event.type||'');
+       const task=Math.max(0,Number(event.task)||0),total=Math.max(0,Number(event.total)||0);
+       let base=0,span=0,phase='Подготавливаем файлы Minecraft';
+       if(type==='natives'){base=3;span=17;phase='Загружаем Java-библиотеки';}
+       else if(type.startsWith('classes')){base=20;span=35;phase='Проверяем и загружаем библиотеки';}
+       else if(type.startsWith('assets')){base=55;span=43;phase='Загружаем текстуры, звуки и ресурсы';}
+       else return current;
+       const estimate=total>0?Math.round(base+span*Math.min(1,task/total)):base;
+       return {...current,state:'downloading',phase,percent:Math.max(current.percent||0,estimate),task,total,filePercent:null};
+     }
+     if(event?.kind==='file'){
+       const type=String(event.type||'');
+       const total=Math.max(0,Number(event.total)||0),currentBytes=Math.max(0,Number(event.current)||0);
+       const labels:Record<string,string>={'version-jar':'Скачиваем файл Minecraft','asset-json':'Получаем список игровых ресурсов','assets':'Загружаем игровые ресурсы','natives':'Загружаем системные библиотеки','classes':'Загружаем библиотеки','log4j':'Загружаем файл конфигурации'};
+       const phase=labels[type]||(type.startsWith('classes')?'Загружаем библиотеки':current.phase);
+       return {...current,state:'downloading',phase,file:String(event.name||''),filePercent:total>0?Math.min(100,Math.round(currentBytes/total*100)):null,fileCurrent:currentBytes,fileTotal:total};
+     }
+     if(event?.kind==='launching')return {...current,state:'launching',phase:'Запускаем Minecraft',percent:99,filePercent:null};
+     if(event?.kind==='startup-failed')return {...current,state:'error',phase:'Ошибка подготовки Minecraft',message:String(event.message||'Minecraft не удалось подготовить к запуску.')};
+     if(event?.kind==='closed')return {...current,state:'closed',phase:'Minecraft завершил работу',exitCode:Number(event.code),message:Number(event.code)===0?'Игра закрыта.':'Minecraft завершился с кодом '+Number(event.code)+'.'};
+     return current;
+   });
+ });
+ window.cat.onUpdateStatus(setUpdateInfo); window.cat.getUpdateStatus().then(status=>{setUpdateInfo(status);if(status.state!=='installed')window.cat.checkForUpdates().catch(()=>{});}).catch(()=>window.cat.checkForUpdates().catch(()=>{})); window.cat.getIntegrationConfig().then(x=>{setMsClientId(x.microsoftClientId);setHasCurseforgeKey(x.hasCurseForgeKey);}).catch(()=>{}); window.cat.getMicrosoftStatus().then(x=>{if(x.connected&&x.account){setMsAccount(x.account);setAccount(x.account.name);}}).catch(()=>{});},[]);
  const saveAccounts=(next:string[])=>{setAccounts(next);localStorage.setItem('cat-accounts',JSON.stringify(next));};
  const chooseAuthMode=(mode:'offline'|'microsoft')=>{setAuthMode(mode);localStorage.setItem('cat-auth-mode',mode);};
  const createBuild=async()=>{if(!newName.trim())return;const b:Build={id:crypto.randomUUID(),name:newName.trim(),version:newVersion,loader:newLoader,loaderVersion:newLoaderVersion,gameDir:'',createdAt:Date.now()};const next=[...builds,b];setBuilds(next);await window.cat.saveBuilds(next);setShowCreate(false);setLaunchChoice('build::'+b.id);setPage('Сборки');};
@@ -22,8 +68,21 @@ export default function App(){
  const isModInstalled=(mod:any)=>{if(installedContent.projectIds.includes(String(mod.project_id)))return true;const slug=String(mod.slug||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');return !!slug&&installedContent.files.some(name=>name.toLowerCase().includes(slug)&&name.toLowerCase().endsWith(page==='Ресурспаки'?'.zip':'.jar'));};
  const installMod=async(mod:any)=>{if(!selectedCatalogBuild){setMessage('Сначала выбери сборку.');return;}setInstallingId(mod.project_id);const kind=page==='Ресурспаки'?'resourcepack':'mod';try{if(isModInstalled(mod)){const result=await window.cat.removeContent({buildId:selectedCatalogBuild.id,projectId:mod.project_id,slug:mod.slug,kind});setMessage(result.message);}else{setMessage('Подбираем совместимый файл…');const result=await window.cat.installContent({buildId:selectedCatalogBuild.id,projectId:mod.project_id,slug:mod.slug,kind,source});setMessage(result.message);}await refreshInstalledContent();}catch(e:any){setMessage(e.message||'Не удалось изменить установленный контент.');}finally{setInstallingId('');}};
  useEffect(()=>{if(page==='Моды'||page==='Ресурспаки'){searchMods();refreshInstalledContent();}},[page,catalogBuildId]);
- const launch=async(b?:Build)=>{try{setMessage('Запускаем Minecraft…');await window.cat.launch({version:b?.version||version,username:account,authMode,gameDir:b?.gameDir||undefined,buildId:b?.id,loader:b?.loader||'Vanilla',memory});setMessage('Команда запуска отправлена.');}catch(e:any){setMessage(e.message||'Не удалось запустить игру.');}};
- const launchSelected=()=>{if(launchChoice.startsWith('build::')){const b=builds.find(x=>x.id===launchChoice.slice(7));if(b)launch(b);else setMessage('Сборка не найдена.');}else{const v=launchChoice.slice(9);setVersion(v);window.cat.launch({version:v,username:account,authMode,memory}).then(()=>setMessage('Команда запуска отправлена.')).catch((e:any)=>setMessage(e.message||'Не удалось запустить игру.'));}};
+ const launch=async(b?:Build,selectedVersion?:string)=>{
+  if(launchProgress&&['preparing','downloading','launching'].includes(launchProgress.state))return;
+  const targetVersion=selectedVersion||b?.version||version;
+  setMessage('Запускаем Minecraft…');
+  setLaunchProgress({state:'preparing',phase:'Проверяем аккаунт и сборку',percent:null});
+  try{
+   await window.cat.launch({version:targetVersion,username:account,authMode,gameDir:b?.gameDir||undefined,buildId:b?.id,loader:b?.loader||'Vanilla',memory});
+   setMessage('Minecraft запущен.');
+  }catch(e:any){
+   const error=e.message||'Не удалось запустить игру.';
+   setMessage(error);
+   setLaunchProgress(previous=>({...previous||{state:'preparing',phase:'Запуск остановлен',percent:null},state:'error',phase:'Не удалось запустить Minecraft',message:error}));
+  }
+ };
+ const launchSelected=()=>{if(launchChoice.startsWith('build::')){const b=builds.find(x=>x.id===launchChoice.slice(7));if(b)launch(b);else setMessage('Сборка не найдена.');}else{const v=launchChoice.slice(9);setVersion(v);launch(undefined,v);}};
  const removeBuild=async(id:string)=>{const target=builds.find(b=>b.id===id);if(!window.confirm('Убрать «'+(target?.name||'сборку')+'» из CAT Launcher? Файлы сборки на диске останутся нетронутыми.'))return;const next=builds.filter(b=>b.id!==id);setBuilds(next);await window.cat.saveBuilds(next);if(launchChoice==='build::'+id)setLaunchChoice('version::'+version);};
  const openRepair=async(b:Build)=>{setRepairBuild(b);setRepairResult(null);setRepairBackup(null);setRepairNotice('Проверяем сборку и подключение к локальной модели…');setPage('CAT AI Repair');setRepairBusy(true);try{const result=await window.cat.repairAnalyze(b.id);setRepairResult(result);setRepairNotice('Диагностика завершена. Проверь вывод и план перед любыми изменениями.');}catch(e:any){setRepairNotice(e.message||'Не удалось выполнить диагностику. Убедись, что Ollama запущена и модель qwen3.5:4b установлена.');}finally{setRepairBusy(false);}};
  const makeRepairBackup=async()=>{if(!repairBuild)return;setRepairBusy(true);try{const b=await window.cat.repairBackup(repairBuild.id);setRepairBackup(b);setRepairNotice('Резервная копия создана: '+b.path);}catch(e:any){setRepairNotice(e.message||'Не удалось создать резервную копию.');}finally{setRepairBusy(false);}};
@@ -44,5 +103,24 @@ export default function App(){
  {['CAT Workshop','CAT AI','CAT Social','CAT Desktop'].includes(page)&&<Ecosystem page={page} builds={builds}/>}
  {page==='Настройки'&&<div className="panel settings"><div className="setting-row"><div><b>Оперативная память</b><small>Сколько RAM выделять Minecraft</small></div><select value={memory} onChange={e=>setMemory(Number(e.target.value))}><option value="2048">2 ГБ</option><option value="4096">4 ГБ</option><option value="6144">6 ГБ</option><option value="8192">8 ГБ</option><option value="12288">12 ГБ</option></select></div><div className="setting-row"><div><b>Microsoft Client ID</b><small>Публичный ID приложения Microsoft Entra для входа в Minecraft</small></div><input value={msClientId} onChange={e=>setMsClientId(e.target.value)} placeholder="Client ID приложения"/></div><div className="setting-row"><div><b>CurseForge API key</b><small>{hasCurseforgeKey?'Ключ сохранён защищённо':'Нужен для поиска и установки CurseForge'}</small></div><input type="password" value={curseforgeKey} onChange={e=>setCurseforgeKey(e.target.value)} placeholder={hasCurseforgeKey?'Введи новый ключ для замены':'API key'}/></div><div className="setting-row"><div><b>Настройки интеграций</b><small>Ключи хранятся через Windows safeStorage</small></div><button className="primary" disabled={integrationBusy} onClick={saveIntegrations}>Сохранить</button></div><div className="setting-row"><div><b>Папка CAT Launcher</b><small>Данные и настройки лаунчера</small></div><button className="secondary" onClick={()=>window.cat.getDirectory().then(setMessage)}><FolderOpen size={16}/> Показать путь</button></div><div className="setting-row update-setting"><div className="update-copy"><div className="update-title"><b>Обновления CAT Launcher</b><span className="version-pill">Установлена: {APP_CHANNEL} {APP_VERSION}</span></div><small>{updateInfo.message}{updateInfo.version&&updateInfo.version!==APP_VERSION?' · доступна v'+updateInfo.version:''}</small>{updateInfo.state==='downloading'&&<div className="update-progress"><div className="update-progress-track"><span style={{width:(updateInfo.progress||0)+'%'}}/></div><b>{updateInfo.progress||0}%</b></div>}{updateInfo.state==='downloaded'&&<div className="update-success">✓ Файл обновления скачан. Осталось перезапустить лаунчер.</div>}{updateInfo.state==='installed'&&<div className="update-success">✓ Новая версия уже установлена и запущена.</div>}</div><div className="update-actions"><button className="secondary" disabled={updateInfo.state==='checking'||updateInfo.state==='downloading'||updateInfo.state==='installing'} onClick={()=>window.cat.checkForUpdates()}>{updateInfo.state==='checking'?'Проверяем…':'Проверить обновления'}</button>{updateInfo.state==='available'&&<button className="primary" onClick={()=>window.cat.downloadUpdate()}>Скачать v{updateInfo.version}</button>}{updateInfo.state==='downloaded'&&<button className="primary" onClick={()=>window.cat.installUpdate()}>Перезапустить и установить</button>}</div></div>{message&&<div className="notice">{message}</div>}<div className="notice">CAT Launcher будет сам проверять обновления. Когда новая версия будет готова, её можно скачать и установить прямо отсюда — без PowerShell и повторной установки зависимостей.</div></div>}
  {message&&page==='Главная'&&<div className="toast">{message}</div>}{logs.length>0&&<details className="logs"><summary>Журнал запуска</summary>{logs.slice(-12).map((l,i)=><div key={i}>{l}</div>)}</details>}
- <footer><span><i/> CAT Launcher готов к работе</span><span>Сделано с 💜 и лапками</span></footer></main>{showCreate&&<div className="modal-backdrop" onClick={()=>setShowCreate(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowCreate(false)}><X/></button><div className="modal-kicker">НОВОЕ ПРИКЛЮЧЕНИЕ</div><h2>Создать сборку</h2><p>Настрой основу — моды можно будет добавить после создания.</p><label>Название сборки<input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Например, Магический мир"/></label><label>Версия Minecraft<select value={newVersion} onChange={e=>setNewVersion(e.target.value)}>{visibleVersions.map(v=><option key={v}>{v}</option>)}</select></label><label>Загрузчик<select value={newLoader} onChange={e=>setNewLoader(e.target.value)}>{loaders.map(l=><option key={l}>{l}</option>)}</select></label><label>Версия загрузчика <input value={newLoaderVersion} onChange={e=>setNewLoaderVersion(e.target.value)} placeholder="Последняя совместимая (позже)"/></label><button className="primary full" onClick={createBuild}>Создать сборку <Sparkles size={16}/></button></div></div>}</div>
+ <footer><span><i/> CAT Launcher готов к работе</span><span>Сделано с 💜 и лапками</span></footer></main>{showCreate&&<div className="modal-backdrop" onClick={()=>setShowCreate(false)}><div className="modal" onClick={e=>e.stopPropagation()}><button className="modal-close" onClick={()=>setShowCreate(false)}><X/></button><div className="modal-kicker">НОВОЕ ПРИКЛЮЧЕНИЕ</div><h2>Создать сборку</h2><p>Настрой основу — моды можно будет добавить после создания.</p><label>Название сборки<input value={newName} onChange={e=>setNewName(e.target.value)} placeholder="Например, Магический мир"/></label><label>Версия Minecraft<select value={newVersion} onChange={e=>setNewVersion(e.target.value)}>{visibleVersions.map(v=><option key={v}>{v}</option>)}</select></label><label>Загрузчик<select value={newLoader} onChange={e=>setNewLoader(e.target.value)}>{loaders.map(l=><option key={l}>{l}</option>)}</select></label><label>Версия загрузчика <input value={newLoaderVersion} onChange={e=>setNewLoaderVersion(e.target.value)} placeholder="Последняя совместимая (позже)"/></label><button className="primary full" onClick={createBuild}>Создать сборку <Sparkles size={16}/></button></div></div>}
+ {launchProgress&&<div className="launch-progress-card" role="status" aria-live="polite">
+  <div className="launch-progress-header">
+   <div className="launch-progress-icon">{launchProgress.state==='started'?<Play size={17} fill="currentColor"/>:launchProgress.state==='error'?<AlertTriangle size={18}/>:<span className="launch-progress-spinner"/>}</div>
+   <div className="launch-progress-heading">
+    <b>{launchProgress.state==='started'?'Minecraft запущен':launchProgress.state==='error'?'Ошибка запуска':launchProgress.state==='closed'?'Игра закрыта':'Загрузка Minecraft'}</b>
+    <small>{launchProgress.phase}</small>
+   </div>
+   {launchProgress.percent!==null&&<span className="launch-progress-percent">{launchProgress.state==='downloading'?'≈':''}{Math.round(launchProgress.percent)}%</span>}
+   {['started','error','closed'].includes(launchProgress.state)&&<button className="launch-progress-close" title="Скрыть" onClick={()=>setLaunchProgress(null)}><X size={17}/></button>}
+  </div>
+  <div className="launch-progress-track"><span className={launchProgress.percent===null?'indeterminate':''} style={{width:(launchProgress.percent??28)+'%'}}/></div>
+  <div className="launch-progress-meta">
+   {launchProgress.task!==undefined&&launchProgress.total!==undefined&&launchProgress.total>0&&<span>Файлы этапа: {Math.min(launchProgress.task,launchProgress.total)} / {launchProgress.total}</span>}
+   {launchProgress.file&&<span className="launch-progress-file">Файл: {launchProgress.file}{launchProgress.filePercent!==null&&launchProgress.filePercent!==undefined?' · '+Math.round(launchProgress.filePercent)+'%':''}</span>}
+  </div>
+  {launchProgress.message&&<div className={launchProgress.state==='error'?'launch-progress-error':'launch-progress-note'}>{launchProgress.message}</div>}
+  {launchProgress.state==='downloading'&&<div className="launch-progress-note">Общий процент примерный: он рассчитывается по этапам и количеству проверенных файлов.</div>}
+ </div>}
+</div>
 }

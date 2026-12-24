@@ -5,9 +5,25 @@ async function get(url,opts={}){const headers={'User-Agent':'CAT-Launcher/0.2 (d
 async function saveFile(f,dir,ext){if(!f?.url||!f.filename||path.basename(f.filename)!==f.filename||!f.filename.toLowerCase().endsWith(ext))throw new Error('Источник вернул небезопасный файл.');await fs.mkdir(dir,{recursive:true});const dest=path.join(dir,f.filename),h=f.hashes?.sha1||f.sha1;try{const old=await fs.readFile(dest);const valid=(!f.size||old.length===f.size)&&(!h||crypto.createHash('sha1').update(old).digest('hex').toLowerCase()===String(h).toLowerCase());if(valid)return f.filename;throw Error('Файл с таким именем уже существует, но его содержимое отличается: '+f.filename);}catch(e){if(e.code!=='ENOENT')throw e;}const r=await fetch(f.url,{signal:AbortSignal.timeout(120000)});if(!r.ok)throw new Error('Ошибка скачивания HTTP '+r.status);const b=Buffer.from(await r.arrayBuffer());if(f.size&&b.length!==f.size)throw new Error('Размер файла не совпал.');if(h&&crypto.createHash('sha1').update(b).digest('hex').toLowerCase()!==String(h).toLowerCase())throw new Error('SHA-1 не совпал.');const tmp=dest+'.'+crypto.randomUUID()+'.tmp';await fs.writeFile(tmp,b,{flag:'wx'});await fs.rename(tmp,dest);return f.filename;}
 function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dataDir,sendLog,sendProgress}){
  let launchInProgress=false;
- launcher.on('debug',s=>sendLog?.(String(s)));
- launcher.on('data',s=>sendLog?.(String(s)));
- launcher.on('progress',v=>sendProgress?.(v));
+ let minecraftProcessStarted=false;
+ launcher.on('debug',value=>{
+   const line=String(value);
+   sendLog?.(line);
+   const failure=line.match(/\\[MCLC\\]: Failed to start due to (.*), closing\\.\\.\\./i);
+   if(failure)sendProgress?.({kind:'startup-failed',message:failure[1]});
+ });
+ launcher.on('data',value=>sendLog?.(String(value)));
+ launcher.on('progress',value=>sendProgress?.({kind:'phase',...value}));
+ launcher.on('download-status',value=>sendProgress?.({kind:'file',...value}));
+ launcher.on('arguments',()=>sendProgress?.({kind:'launching'}));
+ launcher.on('close',code=>{
+   if(minecraftProcessStarted){
+     minecraftProcessStarted=false;
+     sendProgress?.({kind:'closed',code:Number(code)});
+   }else if(Number(code)!==0){
+     sendProgress?.({kind:'startup-failed',message:'Java завершилась до запуска Minecraft (код '+Number(code)+').'});
+   }
+ });
 
  const originalLaunch=launcher.launch.bind(launcher);
  launcher.launch=async function(options){
@@ -102,48 +118,67 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
     const hex=bytes.toString('hex');
     return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
   }
-  ipcMain.removeHandler('minecraft:launch');
-  ipcMain.handle('minecraft:launch',async(_e,p)=>{
-    const authMode=p.authMode==='microsoft'?'microsoft':'offline';
-    let authorization,playerName;
-    if(authMode==='microsoft'){
-      const a=await mcAccount();
-      if(!a)throw Error('Microsoft выбран как способ входа, но аккаунт не подключён или сессия истекла. Подключи его в разделе «Аккаунты» либо переключись на офлайн-режим.');
-      playerName=a.name;
-      authorization={access_token:a.accessToken,client_token:'cat-launcher',uuid:a.uuid,name:a.name,user_properties:'{}'};
-    }else{
-      playerName=String(p.username||'').trim();
-      if(!/^[A-Za-z0-9_]{3,16}$/.test(playerName))throw Error('Офлайн-ник должен содержать от 3 до 16 символов: латинские буквы, цифры или подчёркивание.');
-      authorization={access_token:'0',client_token:'cat-launcher',uuid:offlinePlayerUuid(playerName),name:playerName,user_properties:'{}'};
-    }
-    let build=null,root;
-    if(p.buildId){const x=await getBuildRoot(p.buildId);build=x.build;root=x.root;}
-    else{root=path.join(dataDir(),'versions',String(p.version||'latest'));await fs.mkdir(root,{recursive:true});}
-    const gameVersion=build?.version||p.version;let profile=gameVersion;
-    if(build&&build.loader!=='Vanilla'){
-      const vd=path.join(root,'versions');let dirs=[];try{dirs=await fs.readdir(vd,{withFileTypes:true});}catch{}
-      const candidates=[];
-      for(const d of dirs.filter(x=>x.isDirectory()))try{
-        const m=JSON.parse(await fs.readFile(path.join(vd,d.name,d.name+'.json'),'utf8'));
-        if(m.inheritsFrom===gameVersion&&d.name.toLowerCase().includes(build.loader.toLowerCase()))candidates.push(d.name);
-      }catch{}
-      if(candidates.length)profile=candidates[0];
-      else if(['Forge','NeoForge'].includes(build.loader))throw Error('Сначала нажми «Установить загрузчик» в карточке сборки.');
-      else if(['Fabric','Quilt'].includes(build.loader)){
-        const base=build.loader==='Fabric'?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';
-        let lv=String(build.loaderVersion||'').trim();
-        if(!lv){const list=await get(base+encodeURIComponent(gameVersion)),pick=list.find(x=>x.loader?.stable!==false);if(!pick)throw Error('Не найдена версия '+build.loader);lv=pick.loader.version;}
-        const meta=await get(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(lv)+'/profile/json');
-        await fs.mkdir(path.join(vd,meta.id),{recursive:true});
-        await fs.writeFile(path.join(vd,meta.id,meta.id+'.json'),JSON.stringify(meta,null,2));
-        profile=meta.id;
-      }
-    }
-    if(launchInProgress)throw Error('Minecraft уже подготавливается к запуску.');
-    launchInProgress=true;
-    const startTask=launcher.launch({authorization,root,version:{number:profile,type:'release'},memory:{max:(p.memory||4096)+'M',min:'1024M'},overrides:{maxSockets:12}});
-    startTask.then(()=>{launchInProgress=false;},error=>{launchInProgress=false;sendLog?.('[CAT Launcher] Ошибка запуска: '+(error?.message||String(error)));});
-    return {ok:true,root,version:gameVersion,build:build?.name||null,account:playerName,authMode};
-  });
+ 
+ ipcMain.removeHandler('minecraft:launch');
+ ipcMain.handle('minecraft:launch',async(_e,p)=>{
+   if(launchInProgress)throw Error('Minecraft уже подготавливается к запуску.');
+   launchInProgress=true;
+   sendProgress?.({kind:'state',state:'preparing',phase:'Проверяем аккаунт и сборку',percent:null});
+   try{
+     const authMode=p.authMode==='microsoft'?'microsoft':'offline';
+     let authorization,playerName;
+     if(authMode==='microsoft'){
+       sendProgress?.({kind:'state',state:'preparing',phase:'Проверяем Microsoft-аккаунт',percent:null});
+       const a=await mcAccount();
+       if(!a)throw Error('Microsoft выбран как способ входа, но аккаунт не подключён или сессия истекла. Подключи его в разделе «Аккаунты» либо переключись на офлайн-режим.');
+       playerName=a.name;
+       authorization={access_token:a.accessToken,client_token:'cat-launcher',uuid:a.uuid,name:a.name,user_properties:'{}'};
+     }else{
+       playerName=String(p.username||'').trim();
+       if(!/^[A-Za-z0-9_]{3,16}$/.test(playerName))throw Error('Офлайн-ник должен содержать от 3 до 16 символов: латинские буквы, цифры или подчёркивание.');
+       authorization={access_token:'0',client_token:'cat-launcher',uuid:offlinePlayerUuid(playerName),name:playerName,user_properties:'{}'};
+     }
+     let build=null,root;
+     if(p.buildId){const x=await getBuildRoot(p.buildId);build=x.build;root=x.root;}
+     else{root=path.join(dataDir(),'versions',String(p.version||'latest'));await fs.mkdir(root,{recursive:true});}
+     const gameVersion=build?.version||p.version;let profile=gameVersion;
+     if(build&&build.loader!=='Vanilla'){
+       sendProgress?.({kind:'state',state:'preparing',phase:'Проверяем загрузчик '+build.loader,percent:null});
+       const vd=path.join(root,'versions');let dirs=[];try{dirs=await fs.readdir(vd,{withFileTypes:true});}catch{}
+       const candidates=[];
+       for(const d of dirs.filter(x=>x.isDirectory()))try{
+         const m=JSON.parse(await fs.readFile(path.join(vd,d.name,d.name+'.json'),'utf8'));
+         if(m.inheritsFrom===gameVersion&&d.name.toLowerCase().includes(build.loader.toLowerCase()))candidates.push(d.name);
+       }catch{}
+       if(candidates.length)profile=candidates[0];
+       else if(['Forge','NeoForge'].includes(build.loader))throw Error('Сначала нажми «Установить загрузчик» в карточке сборки.');
+       else if(['Fabric','Quilt'].includes(build.loader)){
+         const base=build.loader==='Fabric'?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';
+         let lv=String(build.loaderVersion||'').trim();
+         if(!lv){const list=await get(base+encodeURIComponent(gameVersion)),pick=list.find(x=>x.loader?.stable!==false);if(!pick)throw Error('Не найдена версия '+build.loader);lv=pick.loader.version;}
+         const meta=await get(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(lv)+'/profile/json');
+         await fs.mkdir(path.join(vd,meta.id),{recursive:true});
+         await fs.writeFile(path.join(vd,meta.id,meta.id+'.json'),JSON.stringify(meta,null,2));
+         profile=meta.id;
+       }
+     }
+     sendProgress?.({kind:'state',state:'downloading',phase:'Подготавливаем файлы Minecraft',percent:null});
+     const child=await launcher.launch({
+       authorization,root,version:{number:profile,type:'release'},
+       memory:{max:(p.memory||4096)+'M',min:'1024M'},
+       overrides:{maxSockets:12}
+     });
+     if(!child)throw Error('Minecraft не удалось подготовить к запуску. Открой «Журнал запуска» — там должна быть причина.');
+     minecraftProcessStarted=true;
+     launchInProgress=false;
+     sendProgress?.({kind:'state',state:'started',phase:'Minecraft запущен',percent:100});
+     return {ok:true,root,version:gameVersion,build:build?.name||null,account:playerName,authMode,pid:child.pid||null};
+   }catch(error){
+     launchInProgress=false;
+     const message=error?.message||String(error);
+     sendProgress?.({kind:'state',state:'error',phase:'Не удалось запустить Minecraft',percent:null,message});
+     throw error;
+   }
+ });
 }
 module.exports={createIntegrations};
