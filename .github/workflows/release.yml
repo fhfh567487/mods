@@ -1,5 +1,5 @@
 name: Build and publish CAT Launcher
-# CAT Launcher 0.2.1 release trigger
+# CAT Launcher 0.2.2 release trigger
 on:
   push:
     branches:
