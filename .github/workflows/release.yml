@@ -1,5 +1,5 @@
 name: Build and publish CAT Launcher
-# CAT Launcher 0.2.5 launch progress and startup fix
+# CAT Launcher 0.2.5 final launch progress and startup fix
 on:
   push:
     branches:
