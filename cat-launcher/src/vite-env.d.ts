@@ -6,6 +6,7 @@ declare global {
   chooseFolder: () => Promise<string|null>;
   getDirectory: () => Promise<string>;
   launch: (payload: any) => Promise<any>;
+  installContent: (payload:{buildId:string;projectId:string;kind:'mod'|'resourcepack'})=>Promise<{ok:boolean;message:string;file?:string;buildId?:string}>;
   repairScan: (id:string) => Promise<any>;
   repairAnalyze: (id:string) => Promise<any>;
   repairBackup: (id:string) => Promise<any>;
