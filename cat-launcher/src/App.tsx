@@ -3,7 +3,7 @@ import { Home, Layers, Puzzle, Palette, Settings, UserRound, Cat, Play, Plus, Se
 import type { Build } from './vite-env';
 import Ecosystem from './Ecosystem';
 
-const APP_VERSION = '0.2.3';
+const APP_VERSION = '0.2.4';
 const APP_CHANNEL = 'Alpha';
 type Page = 'Главная'|'Сборки'|'Моды'|'Ресурспаки'|'Аккаунты'|'Настройки'|'CAT AI Repair'|'CAT Workshop'|'CAT AI'|'CAT Social'|'CAT Desktop';
 const nav = [{name:'Главная',icon:Home},{name:'Сборки',icon:Layers},{name:'Моды',icon:Puzzle},{name:'Ресурспаки',icon:Palette},{name:'CAT Workshop',icon:PackagePlus},{name:'CAT AI',icon:Bot},{name:'CAT Social',icon:Users},{name:'CAT Desktop',icon:Gauge},{name:'Аккаунты',icon:UserRound},{name:'Настройки',icon:Settings}] as const;

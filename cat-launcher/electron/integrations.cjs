@@ -1,9 +1,82 @@
-const fs=require('node:fs/promises'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
+const fs=require('node:fs/promises'),fsSync=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),{spawn}=require('node:child_process');
 const MR='https://api.modrinth.com/v2',CF='https://api.curseforge.com/v1';
 const lid=l=>({Fabric:'fabric',Forge:'forge',NeoForge:'neoforge',Quilt:'quilt'}[l]||'vanilla');
 async function get(url,opts={}){const headers={'User-Agent':'CAT-Launcher/0.2 (desktop mod manager)',...(opts.headers||{})};const r=await fetch(url,{...opts,headers,signal:opts.signal||AbortSignal.timeout(60000)});const d=await r.json();if(!r.ok)throw new Error(d.error_description||d.message||('HTTP '+r.status));return d;}
 async function saveFile(f,dir,ext){if(!f?.url||!f.filename||path.basename(f.filename)!==f.filename||!f.filename.toLowerCase().endsWith(ext))throw new Error('Источник вернул небезопасный файл.');await fs.mkdir(dir,{recursive:true});const dest=path.join(dir,f.filename),h=f.hashes?.sha1||f.sha1;try{const old=await fs.readFile(dest);const valid=(!f.size||old.length===f.size)&&(!h||crypto.createHash('sha1').update(old).digest('hex').toLowerCase()===String(h).toLowerCase());if(valid)return f.filename;throw Error('Файл с таким именем уже существует, но его содержимое отличается: '+f.filename);}catch(e){if(e.code!=='ENOENT')throw e;}const r=await fetch(f.url,{signal:AbortSignal.timeout(120000)});if(!r.ok)throw new Error('Ошибка скачивания HTTP '+r.status);const b=Buffer.from(await r.arrayBuffer());if(f.size&&b.length!==f.size)throw new Error('Размер файла не совпал.');if(h&&crypto.createHash('sha1').update(b).digest('hex').toLowerCase()!==String(h).toLowerCase())throw new Error('SHA-1 не совпал.');const tmp=dest+'.'+crypto.randomUUID()+'.tmp';await fs.writeFile(tmp,b,{flag:'wx'});await fs.rename(tmp,dest);return f.filename;}
 function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dataDir,sendLog,sendProgress}){
+ let launchInProgress=false;
+ launcher.on('debug',s=>sendLog?.(String(s)));
+ launcher.on('data',s=>sendLog?.(String(s)));
+ launcher.on('progress',v=>sendProgress?.(v));
+
+ const originalLaunch=launcher.launch.bind(launcher);
+ launcher.launch=async function(options){
+   const root=path.resolve(options.root);
+   const validationCacheFile=path.join(root,'cache','cat-file-validation.json');
+   let validatedFiles={};
+   try{
+     const saved=JSON.parse(await fs.readFile(validationCacheFile,'utf8'));
+     if(saved&&saved.schema===1&&saved.files&&typeof saved.files==='object')validatedFiles=saved.files;
+   }catch{}
+   const activeChecks=new Set();
+   let cacheDirty=false;
+
+   // MCLC creates its handler before its first await, so it is safe to patch this
+   // handler immediately after starting the original launch operation.
+   const launchPromise=originalLaunch(options);
+   const handler=launcher.handler;
+   if(handler&&typeof handler.checkSum==='function'){
+     const originalCheckSum=handler.checkSum.bind(handler);
+     handler.checkSum=(expectedHash,file)=>{
+       const task=(async()=>{
+         let absolute;
+         try{absolute=path.resolve(file);}catch{return originalCheckSum(expectedHash,file);}
+         let stat;
+         try{stat=fsSync.statSync(absolute);}catch{return false;}
+         const previous=validatedFiles[absolute];
+         if(previous&&previous.hash===expectedHash&&previous.size===stat.size&&previous.mtimeMs===stat.mtimeMs&&previous.ctimeMs===stat.ctimeMs){
+           return true;
+         }
+         const valid=await originalCheckSum(expectedHash,absolute);
+         if(valid){
+           try{
+             const latest=fsSync.statSync(absolute);
+             validatedFiles[absolute]={hash:expectedHash,size:latest.size,mtimeMs:latest.mtimeMs,ctimeMs:latest.ctimeMs};
+             cacheDirty=true;
+           }catch{}
+         }
+         return valid;
+       })();
+       activeChecks.add(task);
+       task.then(()=>activeChecks.delete(task),()=>activeChecks.delete(task));
+       return task;
+     };
+   }
+
+   const saveValidationCache=async()=>{
+     while(activeChecks.size)await Promise.allSettled([...activeChecks]);
+     if(!cacheDirty)return;
+     try{
+       await fs.mkdir(path.dirname(validationCacheFile),{recursive:true});
+       const temporary=validationCacheFile+'.'+process.pid+'.tmp';
+       await fs.writeFile(temporary,JSON.stringify({schema:1,files:validatedFiles}),'utf8');
+       await fs.rename(temporary,validationCacheFile);
+     }catch(error){
+       sendLog?.('[CAT Launcher] Не удалось сохранить кэш проверки файлов: '+(error?.message||String(error)));
+     }
+   };
+
+   try{
+     const child=await launchPromise;
+     await saveValidationCache();
+     return child;
+   }catch(error){
+     await saveValidationCache();
+     throw error;
+   }
+ };
+
+ const cfgFile=()=>path.join(dataDir(),'integrations.secure.json');
  const cfgFile=()=>path.join(dataDir(),'integrations.secure.json');
  async function read(){try{const x=JSON.parse(await fs.readFile(cfgFile(),'utf8'));if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage недоступен.');return JSON.parse(safeStorage.decryptString(Buffer.from(x.payload,'base64')));}catch(e){if(e.code==='ENOENT')return {};throw e;}}
  async function write(x){if(!safeStorage.isEncryptionAvailable())throw Error('Windows secure storage недоступен.');await fs.mkdir(dataDir(),{recursive:true});await fs.writeFile(cfgFile(),JSON.stringify({payload:safeStorage.encryptString(JSON.stringify(x)).toString('base64')}));}
@@ -66,10 +139,10 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
         profile=meta.id;
       }
     }
-    launcher.on('debug',s=>sendLog?.(String(s)));
-    launcher.on('data',s=>sendLog?.(String(s)));
-    launcher.on('progress',v=>sendProgress?.(v));
-    launcher.launch({authorization,root,version:{number:profile,type:'release'},memory:{max:(p.memory||4096)+'M',min:'1024M'}});
+    if(launchInProgress)throw Error('Minecraft уже подготавливается к запуску.');
+    launchInProgress=true;
+    const startTask=launcher.launch({authorization,root,version:{number:profile,type:'release'},memory:{max:(p.memory||4096)+'M',min:'1024M'},overrides:{maxSockets:12}});
+    startTask.then(()=>{launchInProgress=false;},error=>{launchInProgress=false;sendLog?.('[CAT Launcher] Ошибка запуска: '+(error?.message||String(error)));});
     return {ok:true,root,version:gameVersion,build:build?.name||null,account:playerName,authMode};
   });
 }
