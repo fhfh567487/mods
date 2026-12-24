@@ -4,6 +4,7 @@ on:
     branches:
       - feature/cat-launcher-full-integration
       - feature/cat-ecosystem
+      - main
   pull_request:
     paths:
       - "cat-launcher/**"
