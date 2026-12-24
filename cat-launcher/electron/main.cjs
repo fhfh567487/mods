@@ -36,6 +36,30 @@ ipcMain.handle('repair:analyze',async(_e,id)=>{const {build,root}=await getBuild
 ipcMain.handle('repair:backup',async(_e,id)=>{const {root}=await getBuildRoot(id);return repair.createBackup(root,backupsDir(),id);});
 ipcMain.handle('repair:restore',async(_e,p)=>{const {root}=await getBuildRoot(p.buildId);return repair.restoreBackup(root,backupsDir(),p.backupPath);});
 ipcMain.handle('repair:apply',async(_e,p)=>{const {root}=await getBuildRoot(p.buildId);if(!p.confirmed||!p.backupPath)throw new Error('Сначала подтверди действие и создай резервную копию.');const target=String(p.target||'');if(p.type==='remove_mod'){if(!target.toLowerCase().endsWith('.jar')||path.basename(target)!==target)throw new Error('Разрешено перемещать только конкретный JAR-файл.');const source=path.join(root,'mods',target);await fs.access(source);const quarantine=path.join(root,'cat-ai-quarantine');await fs.mkdir(quarantine,{recursive:true});const dest=path.join(quarantine,Date.now()+'-'+target);await fs.rename(source,dest);return {ok:true,message:'Мод перемещён в карантин, а не удалён.',path:dest};}if(p.type==='manual')return {ok:true,message:'Это рекомендация для ручного выполнения. CAT Launcher ничего не менял.'};throw new Error('Этот тип действия пока не поддерживается.');});
+async function readContentManifest(root){try{return JSON.parse(await fs.readFile(path.join(root,'.cat-content.json'),'utf8'));}catch{return {};}}
+async function writeContentManifest(root,data){await fs.writeFile(path.join(root,'.cat-content.json'),JSON.stringify(data,null,2),'utf8');}
+ipcMain.handle('content:list',async(_e,p)=>{
+ const {root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
+ const folder=path.join(root,kind==='mod'?'mods':'resourcepacks'); let files=[];
+ try{files=(await fs.readdir(folder,{withFileTypes:true})).filter(x=>x.isFile()).map(x=>x.name);}catch{}
+ const manifest=await readContentManifest(root);
+ return {files,installed:Object.entries(manifest).filter(([,v])=>v.kind===kind).map(([projectId,v])=>({projectId,file:v.file}))};
+});
+ipcMain.handle('content:remove',async(_e,p)=>{
+ const {root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
+ const manifest=await readContentManifest(root); const entry=manifest[String(p.projectId)];
+ const folder=path.join(root,kind==='mod'?'mods':'resourcepacks');
+ let filename=entry?.kind===kind?entry.file:null;
+ if(!filename&&p.slug){
+   let files=[];try{files=await fs.readdir(folder);}catch{}
+   const slug=String(p.slug).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
+   filename=files.find(name=>name.toLowerCase().includes(slug)&&name.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'));
+ }
+ if(!filename||path.basename(filename)!==filename||!filename.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'))throw new Error('Не удалось безопасно определить файл этого проекта в выбранной сборке.');
+ const target=path.join(folder,filename); await fs.access(target); await fs.unlink(target);
+ delete manifest[String(p.projectId)]; await writeContentManifest(root,manifest);
+ return {ok:true,message:'Удалено из выбранной сборки: '+filename,file:filename};
+});
 async function fetchJson(url){const r=await fetch(url,{headers:{'User-Agent':'CAT-Launcher/0.1 (Minecraft launcher)'}});if(!r.ok)throw new Error('Сервер Modrinth ответил HTTP '+r.status);return r.json();}
 ipcMain.handle('content:install',async(_e,p)=>{
  const {build,root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
@@ -48,12 +72,12 @@ ipcMain.handle('content:install',async(_e,p)=>{
  const file=selected.files?.find(f=>f.primary)||selected.files?.[0]; if(!file?.url||!file.filename)throw new Error('В выбранной версии нет файла для загрузки.');
  const safeName=path.basename(file.filename); if(safeName!==file.filename||!safeName.toLowerCase().endsWith(kind==='mod'?'.jar':'.zip'))throw new Error('Modrinth вернул файл неожиданного типа.');
  const folder=path.join(root,kind==='mod'?'mods':'resourcepacks'); await fs.mkdir(folder,{recursive:true});
- const destination=path.join(folder,safeName); try{await fs.access(destination);return {ok:true,message:'Уже установлено: '+safeName};}catch{}
+ const destination=path.join(folder,safeName); const manifest=await readContentManifest(root); try{await fs.access(destination);manifest[String(p.projectId)]={kind,file:safeName,slug:p.slug||''};await writeContentManifest(root,manifest);return {ok:true,message:'Уже установлено: '+safeName,file:safeName,buildId:build.id};}catch{}
  const response=await fetch(file.url,{signal:AbortSignal.timeout(120000)}); if(!response.ok)throw new Error('Не удалось скачать файл: HTTP '+response.status);
  const buffer=Buffer.from(await response.arrayBuffer()); if(file.size&&buffer.length!==file.size)throw new Error('Размер скачанного файла не совпал с размером на Modrinth.');
  if(file.hashes?.sha1){const hash=crypto.createHash('sha1').update(buffer).digest('hex');if(hash!==file.hashes.sha1)throw new Error('Проверка SHA-1 не пройдена. Файл не установлен.');}
  const temp=destination+'.download'; await fs.writeFile(temp,buffer,{flag:'wx'}); await fs.rename(temp,destination);
- const deps=(selected.dependencies||[]).filter(d=>d.dependency_type==='required'&&d.project_id);
+ const deps=(selected.dependencies||[]).filter(d=>d.dependency_type==='required'&&d.project_id); manifest[String(p.projectId)]={kind,file:safeName,slug:p.slug||''}; await writeContentManifest(root,manifest);
  return {ok:true,message:'Установлено в сборку «'+build.name+'»: '+safeName+(deps.length?' (есть обязательные зависимости: '+deps.length+' — установи их отдельно из каталога)':''),file:safeName,buildId:build.id};
 });
 ipcMain.handle('minecraft:launch',async(_e,p)=>{
