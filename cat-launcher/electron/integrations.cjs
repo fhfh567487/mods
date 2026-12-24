@@ -22,21 +22,55 @@ function createIntegrations({ipcMain,safeStorage,shell,launcher,getBuildRoot,dat
  async function installCF(id,root,kind,b,seen,out,c){if(seen.has('cf:'+id))return;if(seen.size>80)throw Error('Слишком много зависимостей.');seen.add('cf:'+id);const loader=({Forge:1,Fabric:4,Quilt:5,NeoForge:6})[b.loader],q=new URLSearchParams({gameVersion:b.version,pageSize:'50',index:'0'});if(kind==='mod'&&loader)q.set('modLoaderType',String(loader));const d=await cf(CF+'/mods/'+id+'/files?'+q,c),f=(d.data||[]).find(x=>x.isAvailable&&x.downloadUrl)||(d.data||[]).find(x=>x.isAvailable);if(!f)throw Error('Нет совместимого файла CurseForge '+id);let url=f.downloadUrl;if(!url){const x=await cf(CF+'/mods/'+id+'/files/'+f.id+'/download-url',c);url=x.data;}const sha=f.hashes?.find(x=>x.algo===1)?.value,file=await saveFile({url,filename:f.fileName,size:f.fileLength,hashes:{sha1:sha}},path.join(root,kind==='mod'?'mods':'resourcepacks'),kind==='mod'?'.jar':'.zip');out.push({provider:'curseforge',projectId:String(id),file,kind});for(const dep of f.dependencies||[])if(dep.relationType===3)await installCF(dep.modId,root,'mod',b,seen,out,c);}
  ipcMain.removeHandler('content:install');ipcMain.handle('content:install',async(_e,p)=>{const {build,root}=await getBuildRoot(p.buildId),kind=p.kind==='resourcepack'?'resourcepack':'mod';if(kind==='mod'&&build.loader==='Vanilla')throw Error('Модам нужен загрузчик.');const seen=new Set(),out=[];if(p.source==='curseforge')await installCF(p.projectId,root,kind,build,seen,out,await read());else await installMR(p.projectId,root,kind,build,seen,out);const file=path.join(root,'.cat-content.json');let manifest={};try{manifest=JSON.parse(await fs.readFile(file,'utf8'));}catch{}for(const x of out)manifest[x.provider+':'+x.projectId]=x;await fs.writeFile(file,JSON.stringify(manifest,null,2));return {ok:true,message:'Установлено файлов: '+out.length+', включая обязательные зависимости.',files:out.map(x=>x.file)};});
  ipcMain.handle('loader:install',async(_e,p)=>{const {build,root}=await getBuildRoot(p.buildId);if(!['Forge','NeoForge'].includes(build.loader))throw Error('Поддерживаются Forge и NeoForge.');await new Promise((ok,no)=>{const c=spawn('java',['-version'],{windowsHide:true});c.on('error',()=>no(Error('Не найдена Java 21.')));c.on('close',n=>n===0?ok():no(Error('Не найдена Java 21.')));});let v=String(build.loaderVersion||'').trim(),url;if(build.loader==='Forge'){if(!v){const p=await get('https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json');v=p.promos?.[build.version+'-recommended']||p.promos?.[build.version+'-latest'];}if(!v)throw Error('Не найдена версия Forge для Minecraft '+build.version+'.');url='https://maven.minecraftforge.net/net/minecraftforge/forge/'+build.version+'-'+v+'/forge-'+build.version+'-'+v+'-installer.jar';}else{if(!v){const x=await (await fetch('https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml')).text(),all=[...x.matchAll(/<version>([^<]+)<\/version>/g)].map(z=>z[1]),prefix=({'1.21.1':'21.1.','1.21.4':'21.4.','1.21.5':'21.5.','1.21.6':'21.6.','1.21.7':'21.7.','1.21.8':'21.8.'})[build.version]||build.version;v=all.filter(z=>z.startsWith(prefix)).sort((a,b)=>b.localeCompare(a,undefined,{numeric:true}))[0];}if(!v)throw Error('Не удалось подобрать NeoForge для '+build.version+'.');url='https://maven.neoforged.net/releases/net/neoforged/neoforge/'+v+'/neoforge-'+v+'-installer.jar';}const r=await fetch(url);if(!r.ok)throw Error('Установщик '+build.loader+' недоступен HTTP '+r.status);const dir=path.join(dataDir(),'installers');await fs.mkdir(dir,{recursive:true});const jar=path.join(dir,build.loader.toLowerCase()+'-'+build.version+'-'+v+'.jar');await fs.writeFile(jar,Buffer.from(await r.arrayBuffer()));await new Promise((ok,no)=>{const c=spawn('java',['-jar',jar,'--installClient',root],{cwd:root,windowsHide:true});let log='';c.stderr.on('data',x=>log+=x);c.stdout.on('data',x=>log+=x);c.on('error',no);c.on('close',n=>n===0?ok():no(Error('Установщик завершился с кодом '+n+': '+log.slice(-1200))));});let dirs=[];try{dirs=await fs.readdir(path.join(root,'versions'),{withFileTypes:true});}catch{}for(const d of dirs.filter(x=>x.isDirectory()))try{const m=JSON.parse(await fs.readFile(path.join(root,'versions',d.name,d.name+'.json'),'utf8'));if(m.inheritsFrom===build.version&&d.name.toLowerCase().includes(build.loader.toLowerCase()))return {ok:true,profile:d.name,loaderVersion:v,message:build.loader+' установлен: '+d.name};}catch{}throw Error('Установщик отработал, но профиль запуска не найден.');});
- ipcMain.removeHandler('minecraft:launch');
- ipcMain.handle('minecraft:launch',async(_e,p)=>{
-  const a=await mcAccount();if(!a)throw Error('Сначала войди через Microsoft в разделе «Аккаунты».');
-  let build=null,root;if(p.buildId){const x=await getBuildRoot(p.buildId);build=x.build;root=x.root;}else{root=path.join(dataDir(),'versions',String(p.version||'latest'));await fs.mkdir(root,{recursive:true});}
-  const gameVersion=build?.version||p.version;let profile=gameVersion;
-  if(build&&build.loader!=='Vanilla'){
-   const vd=path.join(root,'versions');let dirs=[];try{dirs=await fs.readdir(vd,{withFileTypes:true});}catch{}
-   const candidates=[];for(const d of dirs.filter(x=>x.isDirectory()))try{const m=JSON.parse(await fs.readFile(path.join(vd,d.name,d.name+'.json'),'utf8'));if(m.inheritsFrom===gameVersion&&d.name.toLowerCase().includes(build.loader.toLowerCase()))candidates.push(d.name);}catch{}
-   if(candidates.length)profile=candidates[0];
-   else if(['Forge','NeoForge'].includes(build.loader))throw Error('Сначала нажми «Установить загрузчик» в карточке сборки.');
-   else if(['Fabric','Quilt'].includes(build.loader)){const base=build.loader==='Fabric'?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';let lv=String(build.loaderVersion||'').trim();if(!lv){const list=await get(base+encodeURIComponent(gameVersion)),pick=list.find(x=>x.loader?.stable!==false);if(!pick)throw Error('Не найдена версия '+build.loader);lv=pick.loader.version;}const meta=await get(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(lv)+'/profile/json');await fs.mkdir(path.join(vd,meta.id),{recursive:true});await fs.writeFile(path.join(vd,meta.id,meta.id+'.json'),JSON.stringify(meta,null,2));profile=meta.id;}
+ function offlinePlayerUuid(name){
+    const bytes=crypto.createHash('md5').update('OfflinePlayer:'+name,'utf8').digest();
+    bytes[6]=(bytes[6]&0x0f)|0x30;
+    bytes[8]=(bytes[8]&0x3f)|0x80;
+    const hex=bytes.toString('hex');
+    return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
   }
-  launcher.on('debug',s=>sendLog?.(String(s)));launcher.on('data',s=>sendLog?.(String(s)));launcher.on('progress',v=>sendProgress?.(v));
-  launcher.launch({authorization:{access_token:a.accessToken,client_token:'cat-launcher',uuid:a.uuid,name:a.name,user_properties:'{}'},root,version:{number:profile,type:'release'},memory:{max:(p.memory||4096)+'M',min:'1024M'}});
-  return {ok:true,root,version:gameVersion,build:build?.name||null,account:a.name};
- });
+  ipcMain.removeHandler('minecraft:launch');
+  ipcMain.handle('minecraft:launch',async(_e,p)=>{
+    const authMode=p.authMode==='microsoft'?'microsoft':'offline';
+    let authorization,playerName;
+    if(authMode==='microsoft'){
+      const a=await mcAccount();
+      if(!a)throw Error('Microsoft выбран как способ входа, но аккаунт не подключён или сессия истекла. Подключи его в разделе «Аккаунты» либо переключись на офлайн-режим.');
+      playerName=a.name;
+      authorization={access_token:a.accessToken,client_token:'cat-launcher',uuid:a.uuid,name:a.name,user_properties:'{}'};
+    }else{
+      playerName=String(p.username||'').trim();
+      if(!/^[A-Za-z0-9_]{3,16}$/.test(playerName))throw Error('Офлайн-ник должен содержать от 3 до 16 символов: латинские буквы, цифры или подчёркивание.');
+      authorization={access_token:'0',client_token:'cat-launcher',uuid:offlinePlayerUuid(playerName),name:playerName,user_properties:'{}'};
+    }
+    let build=null,root;
+    if(p.buildId){const x=await getBuildRoot(p.buildId);build=x.build;root=x.root;}
+    else{root=path.join(dataDir(),'versions',String(p.version||'latest'));await fs.mkdir(root,{recursive:true});}
+    const gameVersion=build?.version||p.version;let profile=gameVersion;
+    if(build&&build.loader!=='Vanilla'){
+      const vd=path.join(root,'versions');let dirs=[];try{dirs=await fs.readdir(vd,{withFileTypes:true});}catch{}
+      const candidates=[];
+      for(const d of dirs.filter(x=>x.isDirectory()))try{
+        const m=JSON.parse(await fs.readFile(path.join(vd,d.name,d.name+'.json'),'utf8'));
+        if(m.inheritsFrom===gameVersion&&d.name.toLowerCase().includes(build.loader.toLowerCase()))candidates.push(d.name);
+      }catch{}
+      if(candidates.length)profile=candidates[0];
+      else if(['Forge','NeoForge'].includes(build.loader))throw Error('Сначала нажми «Установить загрузчик» в карточке сборки.');
+      else if(['Fabric','Quilt'].includes(build.loader)){
+        const base=build.loader==='Fabric'?'https://meta.fabricmc.net/v2/versions/loader/':'https://meta.quiltmc.org/v3/versions/loader/';
+        let lv=String(build.loaderVersion||'').trim();
+        if(!lv){const list=await get(base+encodeURIComponent(gameVersion)),pick=list.find(x=>x.loader?.stable!==false);if(!pick)throw Error('Не найдена версия '+build.loader);lv=pick.loader.version;}
+        const meta=await get(base+encodeURIComponent(gameVersion)+'/'+encodeURIComponent(lv)+'/profile/json');
+        await fs.mkdir(path.join(vd,meta.id),{recursive:true});
+        await fs.writeFile(path.join(vd,meta.id,meta.id+'.json'),JSON.stringify(meta,null,2));
+        profile=meta.id;
+      }
+    }
+    launcher.on('debug',s=>sendLog?.(String(s)));
+    launcher.on('data',s=>sendLog?.(String(s)));
+    launcher.on('progress',v=>sendProgress?.(v));
+    launcher.launch({authorization,root,version:{number:profile,type:'release'},memory:{max:(p.memory||4096)+'M',min:'1024M'}});
+    return {ok:true,root,version:gameVersion,build:build?.name||null,account:playerName,authMode};
+  });
 }
 module.exports={createIntegrations};
