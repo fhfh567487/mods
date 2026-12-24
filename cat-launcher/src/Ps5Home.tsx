@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Gamepad2, Plus, Settings, UserRound, Volume2, VolumeX, Search, Play, Trash2, RefreshCw, X, Server, Globe2, Layers, Puzzle, Palette, Bot, FolderOpen, ChevronRight, Wifi, HardDrive, Sparkles } from 'lucide-react';
 import type { Build } from './vite-env';
 
@@ -141,7 +141,7 @@ export default function Ps5Home(props: Props) {
     setNotice('Профиль «' + clean + '» выбран.');
   };
 
-  const addServer = (event: React.FormEvent) => {
+  const addServer = (event: FormEvent) => {
     event.preventDefault();
     try {
       const endpoint = parseAddress(serverAddress, serverPort);
@@ -175,7 +175,7 @@ export default function Ps5Home(props: Props) {
     }
   };
 
-  const submitNewWorld = (event: React.FormEvent) => {
+  const submitNewWorld = (event: FormEvent) => {
     event.preventDefault();
     const clean = worldName.trim();
     if (!clean) return;
@@ -184,7 +184,7 @@ export default function Ps5Home(props: Props) {
     setNotice('Minecraft запускается. В игре выбери «Одиночная игра» → «Создать новый мир» и укажи имя «' + clean + '». После создания вернись сюда и нажми обновить.');
   };
 
-  const addProfile = (event: React.FormEvent) => {
+  const addProfile = (event: FormEvent) => {
     event.preventDefault();
     const clean = profileName.trim();
     if (!clean || clean.length > 16) return;
