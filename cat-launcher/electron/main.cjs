@@ -10,8 +10,9 @@ const repair = require('./repair.cjs');
 const { createIntegrations } = require('./integrations.cjs');
 const launcher = new Client(); let win;
 let updateState = { state: 'idle', message: 'Обновления ещё не проверялись.' };
-function publishUpdate(state, message, version) {
-  updateState = { state, message, ...(version ? { version } : {}) };
+const installedUpdateMarker = () => path.join(app.getPath('userData'), 'last-installed-update.json');
+function publishUpdate(state, message, version, progress) {
+  updateState = { state, message, ...(version ? { version } : {}), ...(Number.isFinite(progress) ? { progress: Math.max(0, Math.min(100, Math.round(progress))) } : {}) };
   if (win && !win.isDestroyed()) win.webContents.send('updates:status', updateState);
 }
 const dataDir = () => path.join(app.getPath('appData'), 'CAT Launcher');
@@ -26,7 +27,7 @@ async function getBuildRoot(id) {
   const root = build.gameDir ? path.resolve(build.gameDir) : path.join(instancesDir(), String(build.id));
   await fs.mkdir(root, { recursive: true }); return { build, root };
 }
-function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher',autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
+function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher Alpha '+app.getVersion(),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
@@ -50,7 +51,7 @@ ipcMain.handle('ai:ask',async(_e,p)=>{
 ipcMain.handle('updates:status',()=>updateState);
 ipcMain.handle('updates:check',async()=>{if(!app.isPackaged){publishUpdate('dev','Проверка обновлений доступна в установленной версии CAT Launcher.');return updateState;}try{publishUpdate('checking','Проверяем наличие обновлений…');await autoUpdater.checkForUpdates();}catch(e){publishUpdate('error','Не удалось проверить обновления: '+e.message);}return updateState;});
 ipcMain.handle('updates:download',async()=>{try{publishUpdate('downloading','Загружаем обновление…');await autoUpdater.downloadUpdate();return {ok:true};}catch(e){publishUpdate('error','Не удалось скачать обновление: '+e.message);throw e;}});
-ipcMain.handle('updates:install',()=>{autoUpdater.quitAndInstall(false,true);return {ok:true};});
+ipcMain.handle('updates:install',async()=>{try{await fs.mkdir(app.getPath('userData'),{recursive:true});await fs.writeFile(installedUpdateMarker(),JSON.stringify({version:updateState.version||null,from:app.getVersion(),requestedAt:new Date().toISOString()}),'utf8');publishUpdate('installing','Подготавливаем перезапуск для установки обновления…',updateState.version);autoUpdater.quitAndInstall(false,true);return {ok:true};}catch(e){publishUpdate('error','Не удалось подготовить установку: '+e.message);throw e;}});
 ipcMain.handle('repair:scan',async(_e,id)=>{const {build,root}=await getBuildRoot(id);return {build,scan:await repair.scanBuild(root)};});
 ipcMain.handle('repair:analyze',async(_e,id)=>{const {build,root}=await getBuildRoot(id);const scan=await repair.scanBuild(root);const diagnosis=await repair.askOllama(scan,build);return {build,scan,diagnosis};});
 ipcMain.handle('repair:backup',async(_e,id)=>{const {root}=await getBuildRoot(id);return repair.createBackup(root,backupsDir(),id);});
@@ -140,9 +141,9 @@ createIntegrations({ ipcMain, safeStorage, shell, launcher, getBuildRoot, dataDi
 autoUpdater.autoDownload = false;
 autoUpdater.autoInstallOnAppQuit = true;
 autoUpdater.on('checking-for-update',()=>publishUpdate('checking','Проверяем наличие обновлений…'));
-autoUpdater.on('update-available',info=>publishUpdate('available','Доступна новая версия CAT Launcher.',info.version));
-autoUpdater.on('update-not-available',()=>publishUpdate('not-available','У тебя установлена последняя версия CAT Launcher.'));
-autoUpdater.on('download-progress',p=>publishUpdate('downloading','Загрузка обновления: '+Math.round(p.percent)+'%'));
-autoUpdater.on('update-downloaded',info=>publishUpdate('downloaded','Обновление '+info.version+' готово к установке.',info.version));
+autoUpdater.on('update-available',info=>publishUpdate('available','Найдена новая версия CAT Launcher Alpha '+info.version+'. Нажми «Скачать обновление».',info.version,0));
+autoUpdater.on('update-not-available',info=>publishUpdate('not-available','У тебя уже установлена актуальная версия CAT Launcher Alpha '+app.getVersion()+'. Новых обновлений нет.',app.getVersion(),100));
+autoUpdater.on('download-progress',p=>publishUpdate('downloading','Скачиваем CAT Launcher Alpha '+(updateState.version||'')+' — '+Math.round(p.percent)+'%',updateState.version,p.percent));
+autoUpdater.on('update-downloaded',info=>publishUpdate('downloaded','CAT Launcher Alpha '+info.version+' скачан полностью. Нажми «Перезапустить и обновить».',info.version,100));
 autoUpdater.on('error',e=>publishUpdate('error','Ошибка обновления: '+e.message));
-app.whenReady().then(()=>{createWindow();if(app.isPackaged)setTimeout(()=>autoUpdater.checkForUpdates().catch(e=>publishUpdate('error','Не удалось проверить обновления: '+e.message)),8000);}); app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
+app.whenReady().then(async()=>{createWindow();if(app.isPackaged){try{const marker=JSON.parse(await fs.readFile(installedUpdateMarker(),'utf8'));if(marker.version&&marker.version===app.getVersion()){publishUpdate('installed','Обновление успешно установлено! Теперь у тебя CAT Launcher Alpha '+app.getVersion()+'.',app.getVersion(),100);await fs.unlink(installedUpdateMarker());}else if(marker.version){await fs.unlink(installedUpdateMarker());}}catch{}setTimeout(()=>autoUpdater.checkForUpdates().catch(e=>publishUpdate('error','Не удалось проверить обновления: '+e.message)),8000);}}); app.on('window-all-closed',()=>{if(process.platform!=='darwin')app.quit();});
