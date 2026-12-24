@@ -2,6 +2,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('cat',{
  listBuilds:()=>ipcRenderer.invoke('builds:list'),
  importPrismInstances:()=>ipcRenderer.invoke('builds:import-prism'),
+ listWorlds:p=>ipcRenderer.invoke('worlds:list',p),
  saveBuilds:b=>ipcRenderer.invoke('builds:save',b),
  chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),
  getDirectory:()=>ipcRenderer.invoke('launcher:directory'),
