@@ -1,0 +1,25 @@
+name: CAT Launcher integration checks
+on:
+  push:
+    branches:
+      - feature/cat-launcher-full-integration
+  pull_request:
+    paths:
+      - "cat-launcher/**"
+      - ".github/workflows/cat-launcher-ci.yml"
+jobs:
+  renderer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: cat-launcher/package-lock.json
+      - name: Install dependencies
+        working-directory: cat-launcher
+        run: npm install
+      - name: Build renderer
+        working-directory: cat-launcher
+        run: npm run build:ui
