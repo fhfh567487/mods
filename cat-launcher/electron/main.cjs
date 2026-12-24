@@ -234,22 +234,26 @@ ipcMain.handle('minecraft:launch',async(_e,p)=>{
      profileVersion=candidates[0];
    }
  }
- const server=p.server?{host:String(p.server.host||'').trim(),port:String(p.server.port||25565)}:undefined;
- if(server){
-   if(!server.host||server.host.length>253||!/^[a-zA-Z0-9._:-]+$/.test(server.host))throw new Error('Некорректный адрес сервера.');
-   const port=Number(server.port);if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Некорректный порт сервера.');
-   server.port=String(port);
+ const versionMatch=String(gameVersion||'').match(/^(\d+)\.(\d+)/);
+ const supportsQuickPlay=versionMatch&&(Number(versionMatch[1])>1||(Number(versionMatch[1])===1&&Number(versionMatch[2])>=20));
+ let quickPlay;
+ if(p.server){
+   const host=String(p.server.host||'').trim();
+   const port=Number(p.server.port||25565);
+   if(!host||host.length>253||!/^[a-zA-Z0-9._:-]+$/.test(host))throw new Error('Некорректный адрес сервера.');
+   if(!Number.isInteger(port)||port<1||port>65535)throw new Error('Некорректный порт сервера.');
+   const identifier=host+':'+port;
+   quickPlay={type:supportsQuickPlay?'multiplayer':'legacy',identifier};
  }
- let customLaunchArgs;
  if(p.worldName){
    const worldFolder=String(p.worldName);
    if(path.basename(worldFolder)!==worldFolder||worldFolder==='.'||worldFolder==='..')throw new Error('Некорректное имя сохранения.');
    const levelPath=path.join(root,'saves',worldFolder,'level.dat');
    const stat=await fs.stat(levelPath).catch(()=>null);
    if(!stat?.isFile())throw new Error('Сохранение не найдено в папке выбранного профиля.');
-   customLaunchArgs=['--quickPlaySingleplayer',worldFolder];
+   if(supportsQuickPlay)quickPlay={type:'singleplayer',identifier:worldFolder};
  }
- const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'},...(server?{server}:{}),...(customLaunchArgs?{customLaunchArgs}:{})};
+ const opts={authorization:{access_token:'0',client_token:'cat-launcher',uuid:'00000000-0000-0000-0000-000000000000',name:p.username,user_properties:'{}'},root,version:{number:profileVersion,type:'release'},memory:{max:`${p.memory||4096}M`,min:'1024M'},...(quickPlay?{quickPlay}:{})};
  launcher.on('debug',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('data',s=>win?.webContents.send('minecraft:log',String(s))); launcher.on('progress',s=>win?.webContents.send('minecraft:progress',s));
  launcher.launch(opts); return {ok:true,root,version:gameVersion,build:build?.name||null};
 });
