@@ -4,6 +4,8 @@ contextBridge.exposeInMainWorld('cat',{
  saveBuilds:b=>ipcRenderer.invoke('builds:save',b),
  chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),
  getDirectory:()=>ipcRenderer.invoke('launcher:directory'),
+ getSystemMetrics:()=>ipcRenderer.invoke('system:metrics'),
+ askAssistant:p=>ipcRenderer.invoke('ai:ask',p),
  getUpdateStatus:()=>ipcRenderer.invoke('updates:status'),
  checkForUpdates:()=>ipcRenderer.invoke('updates:check'),
  downloadUpdate:()=>ipcRenderer.invoke('updates:download'),
