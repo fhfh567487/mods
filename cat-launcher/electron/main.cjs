@@ -2,6 +2,8 @@ const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('ele
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
+const os = require('node:os');
+let lastCpuSnapshot = null;
 const { Client } = require('minecraft-launcher-core');
 const { autoUpdater } = require('electron-updater');
 const repair = require('./repair.cjs');
@@ -28,6 +30,23 @@ function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:10
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
+ipcMain.handle('system:metrics',()=>{
+ const cpus=os.cpus();let idle=0,total=0;
+ for(const cpu of cpus){for(const value of Object.values(cpu.times))total+=value;idle+=cpu.times.idle;}
+ let cpuLoad=0;if(lastCpuSnapshot){const deltaTotal=total-lastCpuSnapshot.total;const deltaIdle=idle-lastCpuSnapshot.idle;if(deltaTotal>0)cpuLoad=Math.max(0,Math.min(100,(1-deltaIdle/deltaTotal)*100));}
+ lastCpuSnapshot={total,idle};
+ const totalMem=os.totalmem(),freeMem=os.freemem();
+ return {totalMem,freeMem,usedMem:totalMem-freeMem,cpuCount:cpus.length,cpuLoad,processRss:process.memoryUsage().rss,platform:process.platform,uptime:os.uptime()};
+});
+ipcMain.handle('ai:ask',async(_e,p)=>{
+ const prompt=String(p?.prompt||'').trim();if(!prompt)throw new Error('Напиши вопрос для CAT AI.');
+ if(prompt.length>6000)throw new Error('Вопрос слишком длинный (максимум 6000 символов).');
+ const context=JSON.stringify(p?.context||{}).slice(0,5000);
+ const response=await fetch('http://127.0.0.1:11434/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(120000),body:JSON.stringify({model:'qwen3.5:4b',stream:false,think:false,options:{temperature:0.4,num_predict:700},messages:[{role:'system',content:'Ты CAT AI — помощник по Minecraft и CAT Launcher. Отвечай по-русски, конкретно и честно. Не утверждай, что изменил файлы или установил моды. Не проси секреты и пароли. Если данных недостаточно, задай уточняющий вопрос.'},{role:'user',content:'Контекст сборок: '+context+'\n\nВопрос: '+prompt}]})});
+ if(!response.ok)throw new Error('Ollama ответила HTTP '+response.status+'. Проверь, что локальная модель запущена.');
+ const data=await response.json();const answer=String(data.message?.content||'').trim();if(!answer)throw new Error('Модель вернула пустой ответ.');return {answer};
+});
+
 ipcMain.handle('updates:status',()=>updateState);
 ipcMain.handle('updates:check',async()=>{if(!app.isPackaged){publishUpdate('dev','Проверка обновлений доступна в установленной версии CAT Launcher.');return updateState;}try{publishUpdate('checking','Проверяем наличие обновлений…');await autoUpdater.checkForUpdates();}catch(e){publishUpdate('error','Не удалось проверить обновления: '+e.message);}return updateState;});
 ipcMain.handle('updates:download',async()=>{try{publishUpdate('downloading','Загружаем обновление…');await autoUpdater.downloadUpdate();return {ok:true};}catch(e){publishUpdate('error','Не удалось скачать обновление: '+e.message);throw e;}});
