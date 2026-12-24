@@ -20,6 +20,9 @@ jobs:
       - name: Install dependencies
         working-directory: cat-launcher
         run: npm install
+      - name: Check Electron main-process syntax
+        working-directory: cat-launcher
+        run: node --check electron/main.cjs && node --check electron/integrations.cjs && node --check electron/preload.cjs
       - name: Build renderer
         working-directory: cat-launcher
         run: npm run build:ui
