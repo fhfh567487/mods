@@ -114,9 +114,9 @@ ipcMain.handle('builds:import-prism', async () => {
 });
 
 ipcMain.handle('worlds:list',async(_e,p)=>{
- let root;
- if(p?.buildId){const result=await getBuildRoot(p.buildId);root=result.root;}
- else{root=path.join(dataDir(),'versions',String(p?.version||'1.21.11'));}
+ let root,worldVersion=String(p?.version||'1.21.11');
+ if(p?.buildId){const result=await getBuildRoot(p.buildId);root=result.root;worldVersion=String(result.build.version||worldVersion);}
+ else{root=path.join(dataDir(),'versions',worldVersion);}
  const savesDir=path.join(root,'saves');
  let entries=[];try{entries=await fs.readdir(savesDir,{withFileTypes:true});}catch{return [];}
  const worlds=[];
@@ -126,7 +126,7 @@ ipcMain.handle('worlds:list',async(_e,p)=>{
    const levelPath=path.join(savesDir,folder,'level.dat');
    const stat=await fs.stat(levelPath).catch(()=>null);
    if(!stat?.isFile())continue;
-   worlds.push({folder,name:folder,version:String(p?.buildId?'':p?.version||'1.21.11'),modifiedAt:stat.mtimeMs});
+   worlds.push({folder,name:folder,version:worldVersion,modifiedAt:stat.mtimeMs,buildId:p?.buildId});
  }
  return worlds.sort((a,b)=>(b.modifiedAt||0)-(a.modifiedAt||0));
 });
