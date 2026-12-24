@@ -29,7 +29,7 @@ ipcMain.handle('repair:apply',async(_e,p)=>{const {root}=await getBuildRoot(p.bu
 async function fetchJson(url){const r=await fetch(url,{headers:{'User-Agent':'CAT-Launcher/0.1 (Minecraft launcher)'}});if(!r.ok)throw new Error('Сервер Modrinth ответил HTTP '+r.status);return r.json();}
 ipcMain.handle('content:install',async(_e,p)=>{
  const {build,root}=await getBuildRoot(p.buildId); const kind=p.kind==='resourcepack'?'resourcepack':'mod';
- const project=await fetchJson('https://api.modrinth.com/v2/project/'+encodeURIComponent(p.projectId));
+ if(kind==='mod'&&String(build.loader||'Vanilla').toLowerCase()==='vanilla')throw new Error('Для модов сначала создай сборку с Fabric, Forge, NeoForge или Quilt. Ресурс-паки работают и на Vanilla.');
  const gameVersions=JSON.stringify([build.version]); const loaders=kind==='resourcepack'?null:JSON.stringify([String(build.loader||'vanilla').toLowerCase()]);
  const params=new URLSearchParams({game_versions:gameVersions}); if(loaders)params.set('loaders',loaders);
  const versions=await fetchJson('https://api.modrinth.com/v2/project/'+encodeURIComponent(p.projectId)+'/version?'+params.toString());
