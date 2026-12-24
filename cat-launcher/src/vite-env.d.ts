@@ -7,11 +7,11 @@ declare global {
   getDirectory: () => Promise<string>;
   getSystemMetrics: () => Promise<{totalMem:number;freeMem:number;usedMem:number;cpuCount:number;cpuLoad:number;processRss:number;platform:string;uptime:number}>;
   askAssistant: (payload:{prompt:string;context?:any}) => Promise<{answer:string}>;
-  getUpdateStatus: () => Promise<{state:string;message:string;version?:string}>;
-  checkForUpdates: () => Promise<{state:string;message:string;version?:string}>;
+  getUpdateStatus: () => Promise<{state:string;message:string;version?:string;progress?:number}>;
+  checkForUpdates: () => Promise<{state:string;message:string;version?:string;progress?:number}>;
   downloadUpdate: () => Promise<any>;
   installUpdate: () => Promise<any>;
-  onUpdateStatus: (callback:(status:{state:string;message:string;version?:string})=>void)=>void;
+  onUpdateStatus: (callback:(status:{state:string;message:string;version?:string;progress?:number})=>void)=>void;
   launch: (payload: any) => Promise<any>;
   searchContent: (payload:{buildId:string;kind:'mod'|'resourcepack';source:'modrinth'|'curseforge';query?:string;sort?:string;limit?:number;category?:string})=>Promise<any[]>;
   installContent: (payload:{buildId:string;projectId:string;slug?:string;kind:'mod'|'resourcepack';source?:'modrinth'|'curseforge'})=>Promise<{ok:boolean;message:string;file?:string;files?:string[];buildId?:string}>;
