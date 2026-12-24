@@ -1,0 +1,2 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('cat',{listBuilds:()=>ipcRenderer.invoke('builds:list'),saveBuilds:b=>ipcRenderer.invoke('builds:save',b),chooseFolder:()=>ipcRenderer.invoke('dialog:folder'),getDirectory:()=>ipcRenderer.invoke('launcher:directory'),launch:p=>ipcRenderer.invoke('minecraft:launch',p),onLog:cb=>ipcRenderer.on('minecraft:log',(_e,line)=>cb(line)),onProgress:cb=>ipcRenderer.on('minecraft:progress',(_e,value)=>cb(value))});
