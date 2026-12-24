@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('cat',{
  onUpdateStatus:cb=>ipcRenderer.on('updates:status',(_e,status)=>cb(status)),
  launch:p=>ipcRenderer.invoke('minecraft:launch',p),
  installContent:p=>ipcRenderer.invoke('content:install',p),
+ listInstalledContent:p=>ipcRenderer.invoke('content:list',p),
+ removeContent:p=>ipcRenderer.invoke('content:remove',p),
  repairScan:id=>ipcRenderer.invoke('repair:scan',id),
  repairAnalyze:id=>ipcRenderer.invoke('repair:analyze',id),
  repairBackup:id=>ipcRenderer.invoke('repair:backup',id),
