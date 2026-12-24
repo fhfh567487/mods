@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Boxes, PackagePlus, Bot, Users, Gauge, Download, Upload, Copy, Plus, Trash2, RefreshCw, Sparkles } from 'lucide-react';
+import { Boxes, PackagePlus, Bot, Users, Gauge, Download, Upload, Copy, Plus, Trash2, RefreshCw, Sparkles, ShieldCheck } from 'lucide-react';
 import type { Build } from './vite-env';
 
 type Props={page:string;builds:Build[];onOpenBuild:(build:Build)=>void};
