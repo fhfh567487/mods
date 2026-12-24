@@ -29,6 +29,90 @@ async function getBuildRoot(id) {
 }
 function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher Alpha '+app.getVersion(),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
+async function inspectExternalInstance(instancePath) {
+  const stat = await fs.stat(instancePath).catch(() => null);
+  if (!stat?.isDirectory()) return null;
+  const entries = await fs.readdir(instancePath).catch(() => []);
+  const hasPack = entries.includes('mmc-pack.json');
+  const minecraftDir = entries.includes('minecraft') ? path.join(instancePath, 'minecraft')
+    : entries.includes('.minecraft') ? path.join(instancePath, '.minecraft')
+    : instancePath;
+  const gameEntries = await fs.readdir(minecraftDir).catch(() => []);
+  const looksLikeGameDir = ['mods','versions','saves','resourcepacks'].some(x => gameEntries.includes(x));
+  if (!hasPack && !looksLikeGameDir) return null;
+
+  let name = path.basename(instancePath);
+  let version = '';
+  let loader = 'Vanilla';
+  let loaderVersion = '';
+  try {
+    const cfg = await fs.readFile(path.join(instancePath, 'instance.cfg'), 'utf8');
+    const match = cfg.match(/^name=(.*)$/m);
+    if (match?.[1]) name = match[1].trim().replace(/^"(.*)"$/, '$1') || name;
+  } catch {}
+  if (hasPack) {
+    try {
+      const pack = JSON.parse(await fs.readFile(path.join(instancePath, 'mmc-pack.json'), 'utf8'));
+      for (const component of pack.components || []) {
+        const uid = String(component.uid || '').toLowerCase();
+        const componentVersion = String(component.version || '');
+        if (uid === 'net.minecraft') version = componentVersion;
+        else if (uid.includes('fabric-loader')) { loader = 'Fabric'; loaderVersion = componentVersion; }
+        else if (uid.includes('quilt-loader')) { loader = 'Quilt'; loaderVersion = componentVersion; }
+        else if (uid.includes('neoforge')) { loader = 'NeoForge'; loaderVersion = componentVersion; }
+        else if (uid.includes('forge')) { loader = 'Forge'; loaderVersion = componentVersion; }
+      }
+    } catch {}
+  }
+  if (!version) {
+    for (const folder of ['versions']) {
+      try {
+        const dirs = await fs.readdir(path.join(minecraftDir, folder), { withFileTypes: true });
+        for (const dir of dirs.filter(x => x.isDirectory()).sort((a,b)=>b.name.localeCompare(a.name))) {
+          try {
+            const meta = JSON.parse(await fs.readFile(path.join(minecraftDir, folder, dir.name, dir.name + '.json'), 'utf8'));
+            version = String(meta.inheritsFrom || meta.id || dir.name).replace(/^(fabric-loader|quilt-loader)-[^-]+-/, '');
+            if (dir.name.toLowerCase().includes('fabric')) loader = 'Fabric';
+            else if (dir.name.toLowerCase().includes('quilt')) loader = 'Quilt';
+            else if (dir.name.toLowerCase().includes('neoforge')) loader = 'NeoForge';
+            else if (dir.name.toLowerCase().includes('forge')) loader = 'Forge';
+            break;
+          } catch {}
+        }
+      } catch {}
+    }
+  }
+  if (!version) version = '1.21.11';
+  return { name, version, loader, loaderVersion, gameDir: minecraftDir, importedFrom: instancePath, external: true };
+}
+ipcMain.handle('builds:import-prism', async () => {
+  const picked = await dialog.showOpenDialog({
+    title: 'Выбери папку Prism Launcher или отдельную сборку',
+    buttonLabel: 'Импортировать сборки',
+    properties: ['openDirectory']
+  });
+  if (picked.canceled || !picked.filePaths[0]) return { cancelled: true, builds: await readBuilds(), imported: [] };
+  let selected = picked.filePaths[0];
+  try { const child = path.join(selected, 'instances'); if ((await fs.stat(child)).isDirectory()) selected = child; } catch {}
+  const selectedEntries = await fs.readdir(selected, { withFileTypes: true }).catch(() => []);
+  const candidates = [];
+  if (await inspectExternalInstance(selected)) candidates.push(selected);
+  else for (const entry of selectedEntries.filter(x => x.isDirectory())) candidates.push(path.join(selected, entry.name));
+  const existing = await readBuilds();
+  const imported = [];
+  for (const candidate of candidates) {
+    const info = await inspectExternalInstance(candidate);
+    if (!info) continue;
+    const canonical = path.resolve(info.gameDir).toLowerCase();
+    if (existing.some(b => b.gameDir && path.resolve(b.gameDir).toLowerCase() === canonical)) continue;
+    const build = { id: crypto.randomUUID(), ...info, createdAt: Date.now() };
+    existing.push(build);
+    imported.push(build);
+  }
+  if (imported.length) await writeBuilds(existing);
+  return { cancelled: false, builds: existing, imported };
+});
+
 ipcMain.handle('dialog:folder',async()=>{const r=await dialog.showOpenDialog({properties:['openDirectory','createDirectory']});return r.canceled?null:r.filePaths[0];});
 ipcMain.handle('launcher:directory',()=>dataDir());
 ipcMain.handle('system:metrics',()=>{
