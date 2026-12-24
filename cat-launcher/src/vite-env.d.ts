@@ -34,5 +34,5 @@ declare global {
   onProgress: (callback:(value:any)=>void)=>void;
  } }
 }
-export interface Build { id:string; name:string; version:string; loader:string; loaderVersion:string; gameDir:string; createdAt:number }
+export interface Build { id:string; name:string; version:string; loader:string; loaderVersion:string; gameDir:string; createdAt:number; external?:boolean; importedFrom?:string }
 export {};
