@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('electron');
+if (process.platform === 'win32') app.setAppUserModelId('ru.catlauncher.app');
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
@@ -27,7 +28,7 @@ async function getBuildRoot(id) {
   const root = build.gameDir ? path.resolve(build.gameDir) : path.join(instancesDir(), String(build.id));
   await fs.mkdir(root, { recursive: true }); return { build, root };
 }
-function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher Alpha '+app.getVersion(),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
+function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher',icon:path.join(__dirname,'assets','cat-launcher.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 async function inspectExternalInstance(instancePath) {
   const stat = await fs.stat(instancePath).catch(() => null);

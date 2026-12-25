@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">CAT Launcher</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8500ef"/>
+      <stop offset=".48" stop-color="#3c0879"/>
+      <stop offset="1" stop-color="#13052d"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#d6a5ff" stop-opacity=".35"/>
+      <stop offset="1" stop-color="#8d31ff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="124" height="124" rx="28" fill="url(#bg)"/>
+  <path d="M4 37 34 4H4Z" fill="#b21dff" opacity=".45"/>
+  <path d="M124 92 94 124h30Z" fill="#bd24ff" opacity=".3"/>
+  <rect x="3" y="3" width="122" height="122" rx="27" fill="url(#shine)"/>
+  <path d="M23 51 24 22 47 42Q64 34 81 42L104 22 105 51 116 65 109 88Q95 107 64 110 33 107 19 88L12 65Z" fill="#fbf8ff"/>
+  <path d="m34 40-6-12 17 17Z" fill="#6624a5"/>
+  <path d="m94 40 6-12-17 17Z" fill="#6624a5"/>
+  <path d="m37 62 18 5-11 12Z" fill="#271044"/>
+  <path d="m91 62-18 5 11 12Z" fill="#271044"/>
+  <path d="m59 78 0 18 17-9Z" fill="#6b22b4"/>
+  <g stroke="#6b22b4" stroke-width="4" stroke-linecap="round">
+    <path d="m14 78 22 4M13 88l21 0M114 78l-22 4M115 88l-21 0"/>
+  </g>
+</svg>
