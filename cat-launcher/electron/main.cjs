@@ -1,5 +1,7 @@
-const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell } = require('electron');
-if (process.platform === 'win32') app.setAppUserModelId('ru.catlauncher.app');
+const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, nativeImage } = require('electron');
+const APP_USER_MODEL_ID = 'ru.catlauncher.app';
+app.setName('CAT Launcher');
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const crypto = require('node:crypto');
@@ -28,7 +30,54 @@ async function getBuildRoot(id) {
   const root = build.gameDir ? path.resolve(build.gameDir) : path.join(instancesDir(), String(build.id));
   await fs.mkdir(root, { recursive: true }); return { build, root };
 }
-function createWindow(){win=new BrowserWindow({width:1320,height:850,minWidth:1050,minHeight:700,backgroundColor:'#100b20',title:'CAT Launcher',icon:path.join(__dirname,'assets','cat-launcher.ico'),autoHideMenuBar:true,webPreferences:{preload:path.join(__dirname,'preload.cjs'),contextIsolation:true,nodeIntegration:false}});const url=process.env.VITE_DEV_SERVER_URL;if(url)win.loadURL(url);else win.loadFile(path.join(__dirname,'../dist/index.html'));}
+function createWindow() {
+  // Keep the icon outside app.asar as Windows Shell needs a real file path
+  // for the taskbar relaunch icon, not an asar virtual path.
+  const iconPath = app.isPackaged
+    ? path.join(process.resourcesPath, 'cat-launcher.ico')
+    : path.join(__dirname, 'assets', 'cat-launcher.ico');
+  const appIcon = nativeImage.createFromPath(iconPath);
+
+  if (appIcon.isEmpty()) {
+    console.error('[CAT Launcher] Failed to load app icon:', iconPath);
+  }
+
+  win = new BrowserWindow({
+    width: 1320,
+    height: 850,
+    minWidth: 1050,
+    minHeight: 700,
+    backgroundColor: '#100b20',
+    title: 'CAT Launcher',
+    icon: appIcon.isEmpty() ? iconPath : appIcon,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  });
+
+  if (!appIcon.isEmpty()) {
+    // Explicitly update the live window icon shown by the Windows taskbar.
+    win.setIcon(appIcon);
+  }
+
+  if (process.platform === 'win32') {
+    // This controls the icon used for the taskbar button and its relaunch entry.
+    win.setAppDetails({
+      appId: APP_USER_MODEL_ID,
+      appIconPath: iconPath,
+      appIconIndex: 0,
+      relaunchCommand: '"' + process.execPath + '"',
+      relaunchDisplayName: 'CAT Launcher'
+    });
+  }
+
+  const url = process.env.VITE_DEV_SERVER_URL;
+  if (url) win.loadURL(url);
+  else win.loadFile(path.join(__dirname, '../dist/index.html'));
+}
 ipcMain.handle('builds:list',readBuilds); ipcMain.handle('builds:save',(_e,b)=>writeBuilds(b));
 async function inspectExternalInstance(instancePath) {
   const stat = await fs.stat(instancePath).catch(() => null);

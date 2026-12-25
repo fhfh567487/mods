@@ -1,6 +1,6 @@
 {
   "name": "cat-launcher",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "private": true,
   "description": "CAT Launcher - Minecraft launcher for Windows",
   "main": "electron/main.cjs",
@@ -67,9 +67,15 @@
       "installerIcon": "electron/assets/cat-launcher.ico",
       "uninstallerIcon": "electron/assets/cat-launcher.ico",
       "installerHeaderIcon": "electron/assets/cat-launcher.ico",
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "CAT Launcher"
-    }
+    },
+    "extraResources": [
+      {
+        "from": "electron/assets/cat-launcher.ico",
+        "to": "cat-launcher.ico"
+      }
+    ]
   }
 }

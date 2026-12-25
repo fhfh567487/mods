@@ -15,6 +15,13 @@ async function main() {
   }
 
   await fs.mkdir(targetDir, { recursive: true });
+  const iconCount = icon.readUInt16LE(4);
+  const firstIconWidth = icon[6];
+  const firstIconHeight = icon[7];
+  if (iconCount < 1 || (firstIconWidth !== 0 && firstIconWidth < 256) || (firstIconHeight !== 0 && firstIconHeight < 256)) {
+    throw new Error('CAT Launcher ICO must include a 256x256 Windows icon resource.');
+  }
+
   await fs.writeFile(target, icon);
 
   const publicDir = path.join(root, 'public');
