@@ -1,5 +1,5 @@
 name: Build and publish CAT Launcher
-# CAT Launcher 0.2.6 serialized release publishing
+# CAT Launcher 0.2.7 branding and serialized release publishing
 concurrency:
   group: cat-launcher-release-${{ github.ref }}
   cancel-in-progress: false
@@ -9,6 +9,7 @@ on:
       - main
     paths:
       - ".github/workflows/release.yml"
+      - "cat-launcher/**"
     tags:
       - "v*"
 permissions:
