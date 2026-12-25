@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, safeStorage, shell, nativeImage } = require('electron');
-const APP_USER_MODEL_ID = 'ru.catlauncher.app';
+const APP_USER_MODEL_ID = 'ru.catlauncher.app.v2';
 app.setName('CAT Launcher');
 if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
 const path = require('node:path');
